@@ -80,7 +80,8 @@ pub fn createProcess(self: *Self) !void {
     const p = try self.alloc.create(Process);
 
     self.process_count += 1;
-    p.* = try .init(self.alloc, self.random, self.process_count);
+    p.id = try self.alloc.print("{d}", .{self.process_count});
+    try p.seed(self.random);
 
     try self.new_queue.enqueue(p);
     if (try self.getProcessesInMemory() < MAX_PROCESSES_IN_MEMORY) try self.admitNewProcess();

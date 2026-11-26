@@ -6,7 +6,7 @@ pub const Operand = enum { sum, diff, product, division, remainder };
 a: i32 = 0,
 b: i32 = 0,
 operand: Operand = Operand.sum,
-result: ?f32,
+result: ?f32 = null,
 
 pub fn init(random: std.Random) Self {
     const a = random.intRangeAtMost(i32, -9999, 9999);

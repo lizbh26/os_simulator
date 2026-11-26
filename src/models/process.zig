@@ -3,33 +3,25 @@ const std = @import("std");
 const Operation = @import("operation.zig");
 
 const Self = @This();
-id: []const u8,
 
-operation: Operation,
+id: []const u8 = "",
+operation: Operation = .{},
 
-estimated_time_ms: i128,
+size: u16 = 0,
+estimated_time_ms: i128 = 0,
+
 service_time_ms: i128 = 0, // Tiempo de servicio
+arrival_time_ms: i128 = 0, // Tiempo de llegada
+response_time_ms: ?i128 = null, // Tiempo de respuesta
+finalization_time_ms: i128 = -1, // Tiempo de finalizacion
 
-arrival_time_ms: i128, // Tiempo de llegada
-response_time_ms: ?i128, // Tiempo de respuesta
-finalization_time_ms: i128, // Tiempo de finalizacion
-
-pub fn init(
-    alloc: std.mem.Allocator,
+pub fn seed(
+    self: *Self,
     random: std.Random,
-    id: usize,
-) !Self {
-    return .{
-        .id = try alloc.print("{d}", .{id}),
-        .operation = .init(random),
-
-        .estimated_time_ms = random.intRangeAtMost(i128, 5, 20) * 1000,
-        .service_time_ms = 0,
-
-        .arrival_time_ms = 0,
-        .response_time_ms = null,
-        .finalization_time_ms = -1,
-    };
+) !void {
+    self.operation = .init(random);
+    self.estimated_time_ms = random.intRangeAtMost(i128, 5, 20) * 1000;
+    self.size = random.intRangeAtMost(u16, 6, 30);
 }
 
 pub fn isDone(self: Self) bool {
