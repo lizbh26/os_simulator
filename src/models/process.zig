@@ -4,16 +4,29 @@ const Operation = @import("operation.zig");
 
 const Self = @This();
 
-id: []const u8 = "",
-operation: Operation = .{},
+id: []const u8,
+operation: Operation,
 
-size: u16 = 0,
-estimated_time_ms: i128 = 0,
+size: u16,
+estimated_time_ms: i128,
 
-service_time_ms: i128 = 0, // Tiempo de servicio
-arrival_time_ms: i128 = 0, // Tiempo de llegada
-response_time_ms: ?i128 = null, // Tiempo de respuesta
-finalization_time_ms: i128 = -1, // Tiempo de finalizacion
+service_time_ms: i128, // Tiempo de servicio
+arrival_time_ms: i128, // Tiempo de llegada
+response_time_ms: ?i128, // Tiempo de respuesta
+finalization_time_ms: i128, // Tiempo de finalizacion
+
+pub const empty: Self = .{
+    .id = "NULO",
+    .operation = .empty,
+
+    .size = 0,
+    .estimated_time_ms = 1,
+
+    .service_time_ms = 0,
+    .arrival_time_ms = 0,
+    .response_time_ms = null,
+    .finalization_time_ms = 0,
+};
 
 pub fn seed(
     self: *Self,
@@ -65,18 +78,3 @@ pub fn processStageToString(s: ProcessStage) []const u8 {
         .finalized => return "FINALIZADO",
     }
 }
-
-pub const NULL_PROCESS = Self{
-    .id = "NULO",
-    .arrival_time_ms = 0,
-    .finalization_time_ms = 0,
-    .response_time_ms = null,
-    .estimated_time_ms = 1,
-    .service_time_ms = 0,
-    .operation = .{
-        .a = 0,
-        .b = 0,
-        .operand = .sum,
-        .result = null,
-    },
-};

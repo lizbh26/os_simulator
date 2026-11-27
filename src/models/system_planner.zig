@@ -2,8 +2,7 @@ const std = @import("std");
 
 const Process = @import("process.zig");
 const Queue = @import("queue.zig").Queue;
-
-pub const MAX_PROCESSES_IN_MEMORY = 5;
+const Memory = @import("system_memory.zig");
 
 const Self = @This();
 
@@ -33,6 +32,9 @@ current_process: ?*Process,
 blocked_queue: Queue(Process.BlockedProcess),
 finished_queue: Queue(Process),
 
+memory: Memory,
+this_process: Process,
+
 total_ellapsed: i128,
 current_quantum_ms: i128,
 
@@ -55,6 +57,9 @@ pub fn init(
         .blocked_queue = try .init(alloc),
         .finished_queue = try .init(alloc),
 
+        .memory = .init(),
+        .this_process = Process.NULL_PROCESS,
+
         .total_ellapsed = 0,
         .current_quantum_ms = 0,
 
@@ -69,6 +74,9 @@ pub fn deinit(self: *Self) void {
 }
 
 pub fn bootstrap(self: *Self, ctx: BootstrappingContext) !void {
+    self.this_process.id = "OS";
+    try self.memory.add(&self.this_process);
+
     for (0..ctx.process_count) |_| {
         try self.createProcess();
     }
@@ -78,18 +86,14 @@ pub fn bootstrap(self: *Self, ctx: BootstrappingContext) !void {
 }
 pub fn createProcess(self: *Self) !void {
     const p = try self.alloc.create(Process);
+    p.* = .empty;
 
     self.process_count += 1;
     p.id = try self.alloc.print("{d}", .{self.process_count});
     try p.seed(self.random);
 
     try self.new_queue.enqueue(p);
-    if (try self.getProcessesInMemory() < MAX_PROCESSES_IN_MEMORY) try self.admitNewProcess();
-}
-fn getProcessesInMemory(self: *Self) !usize {
-    var count = self.ready_queue.len + self.blocked_queue.len;
-    if (self.current_process) |_| count += 1;
-    return count;
+    try self.admitNewProcess();
 }
 
 pub fn tick(self: *Self, delta_ms: i128) !void {
@@ -149,9 +153,11 @@ fn releaseDispatchAndAdmit(self: *Self) !void {
 
 // NEW -> READY
 fn admitNewProcess(self: *Self) !void {
-    const p = self.new_queue.dequeue() catch return;
+    const p = self.new_queue.peek() catch return;
+    try self.memory.add(p);
     try self.ready_queue.enqueue(p);
     p.arrival_time_ms = self.total_ellapsed;
+    _ = self.new_queue.dequeue() catch unreachable;
 }
 // READY -> RUNNING
 fn dispatchReadyProcess(self: *Self) void {
@@ -186,11 +192,12 @@ fn releaseCurrentProcess(self: *Self) !void {
     const p = self.current_process orelse return;
     p.finalization_time_ms = self.total_ellapsed;
     try self.finished_queue.enqueue(p);
+    self.memory.remove(p);
     self.current_process = null;
 }
 
 pub fn getCurrentProcess(self: Self) *const Process {
-    return self.current_process orelse &Process.NULL_PROCESS;
+    return self.current_process orelse &Process.empty;
 }
 pub fn isComplete(self: Self) bool {
     return self.finished_queue.len == self.process_count;

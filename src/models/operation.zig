@@ -3,10 +3,17 @@ const std = @import("std");
 const Self = @This();
 pub const Operand = enum { sum, diff, product, division, remainder };
 
-a: i32 = 0,
-b: i32 = 0,
-operand: Operand = Operand.sum,
-result: ?f32 = null,
+a: i32,
+b: i32,
+operand: Operand,
+result: ?f32,
+
+pub const empty: Self = .{
+    .a = 0,
+    .b = 0,
+    .operand = Operand.sum,
+    .result = null,
+};
 
 pub fn init(random: std.Random) Self {
     const a = random.intRangeAtMost(i32, -9999, 9999);
