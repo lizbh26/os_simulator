@@ -12,24 +12,21 @@ const usize_to = @import("~").utils.usize_to;
 const MAX_CARD_WIDTH = 50;
 const PADDING_X_INNER = 1;
 
-pub const CardType = enum { pending, doing, completed };
-
 const Self = @This();
 
 alloc: Allocator,
 
 process: ?*const Process,
-type: CardType,
+stage: Process.ProcessStage = .new,
 
 idLabel: Label,
 opLabel: Label,
 timeLabel: Label,
 
-pub fn init(alloc: Allocator, cardType: CardType) Self {
+pub fn init(alloc: Allocator) Self {
     return .{
         .alloc = alloc,
         .process = null,
-        .type = cardType,
         .idLabel = .init(alloc),
         .opLabel = .init(alloc),
         .timeLabel = .init(alloc),
@@ -41,29 +38,59 @@ pub fn deinit(self: *Self) void {
     self.timeLabel.deinit();
 }
 
-pub fn updateProcess(self: *Self, process: *const Process) !void {
+pub fn updateWithProcess(
+    self: *Self,
+    process: *const Process,
+    stage: Process.ProcessStage,
+) !void {
     self.process = process;
+    self.stage = stage;
 
     try self.idLabel.changeText(try self.alloc.print("ID: {s}", .{process.id}));
-    try self.opLabel.changeText(
-        try std.mem.concat(
-            self.alloc,
-            u8,
-            &.{
-                "OP: ",
-                try process.operation.toString(self.alloc, self.type == .completed),
-            },
+    if (shouldDrawOp(stage)) {
+        const op =
+            try process.operation.toString(
+                self.alloc,
+                stage == .finalized,
+            );
+        try self.opLabel.changeText(
+            try std.mem.concat(
+                self.alloc,
+                u8,
+                &.{ "OP: ", op },
+            ),
+        );
+    }
+
+    if (shouldDrawTime(stage)) {
+        const time_estimated = @divTrunc(process.estimated_time_ms, 1000);
+        const time_taken = @divTrunc(process.service_time_ms, 1000);
+        const time_remaining = time_estimated - time_taken;
+
+        try self.timeLabel.changeText(
+            try self.alloc.print(
+                "TME: {d}  TT: {d}  TR: {d}",
+                .{ time_estimated, time_taken, time_remaining },
+            ),
+        );
+    }
+}
+
+pub fn updateWithBlockedProcess(self: *Self, bp: *Process.BlockedProcess) !void {
+    self.process = bp.p;
+    self.stage = .blocked;
+
+    try self.idLabel.changeText(
+        try self.alloc.print(
+            "ID: {s}",
+            .{bp.p.id},
         ),
     );
-
-    const time_estimated = @divTrunc(process.estimated_time_ms, 1000);
-    const time_taken = @divTrunc(process.service_time_ms, 1000);
-    const time_remaining = time_estimated - time_taken;
-
+    const time_taken = @divTrunc(bp.ellapsed_ms, 1000);
     try self.timeLabel.changeText(
         try self.alloc.print(
-            "TME: {d}  TT: {d}  TR: {d}",
-            .{ time_estimated, time_taken, time_remaining },
+            "Tiempo bloqueado: {d}",
+            .{time_taken},
         ),
     );
 }
@@ -72,30 +99,62 @@ pub fn getWidth(win: Window) u16 {
     return @min(win.width, MAX_CARD_WIDTH);
 }
 pub fn getHeight(self: Self) u16 {
-    return Self.getTypeHeight(self.type);
+    return getStageHeight(self.stage);
 }
-pub fn getTypeHeight(cardType: CardType) u16 {
-    if (cardType == .doing) return 5;
-    return 4;
+pub fn getStageHeight(stage: Process.ProcessStage) u16 {
+    var y: u16 = 3;
+    if (shouldDrawOp(stage)) y += 1;
+    if (shouldDrawTime(stage)) y += 1;
+    return y;
+}
+fn shouldDrawOp(stage: Process.ProcessStage) bool {
+    return stage == .executing or stage == .finalized;
+}
+fn shouldDrawTime(stage: Process.ProcessStage) bool {
+    return stage != .new or stage != .finalized;
 }
 
 pub fn draw(self: *Self, win: Window) void {
     if (self.process == null) return;
 
-    const container = win.child(.{ .x_off = 0, .y_off = 0, .width = Self.getWidth(win), .height = self.getHeight(), .border = .{ .where = .all, .style = .{ .fg = .{ .index = 255 } } } });
+    const container = win.child(.{
+        .x_off = 0,
+        .y_off = 0,
+        .width = Self.getWidth(win),
+        .height = self.getHeight(),
+        .border = .{
+            .where = .all,
+            .style = .{ .fg = .{ .index = 255 } },
+        },
+    });
 
     const idLabelWidth = container.width - PADDING_X_INNER * 2;
-    const idChild = container.child(.{ .x_off = PADDING_X_INNER, .y_off = 0, .width = idLabelWidth, .height = 1 });
+    const idChild = container.child(.{
+        .x_off = PADDING_X_INNER,
+        .y_off = 0,
+        .width = idLabelWidth,
+        .height = 1,
+    });
     self.idLabel.draw(idChild);
 
     var y_off: i17 = 1;
-    if (self.type != .pending) {
-        const child = container.child(.{ .x_off = PADDING_X_INNER, .y_off = y_off, .width = container.width - PADDING_X_INNER * 2, .height = 1 });
+    if (!shouldDrawOp(self.stage)) {
+        const child = container.child(.{
+            .x_off = PADDING_X_INNER,
+            .y_off = y_off,
+            .width = container.width - PADDING_X_INNER * 2,
+            .height = 1,
+        });
         self.opLabel.draw(child);
         y_off += 1;
     }
-    if (self.type != .completed) {
-        const child = container.child(.{ .x_off = PADDING_X_INNER, .y_off = y_off, .width = container.width - PADDING_X_INNER * 2, .height = 1 });
+    if (!shouldDrawTime(self.stage)) {
+        const child = container.child(.{
+            .x_off = PADDING_X_INNER,
+            .y_off = y_off,
+            .width = container.width - PADDING_X_INNER * 2,
+            .height = 1,
+        });
         self.timeLabel.draw(child);
     }
 }

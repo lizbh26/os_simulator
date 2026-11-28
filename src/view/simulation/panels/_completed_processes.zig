@@ -10,7 +10,7 @@ const usize_to = @import("~").utils.usize_to;
 pub const Context = @import("../sim_context.zig");
 
 const Label = @import("../../components/label.zig");
-const ProcessCardWidget = @import("components/process_card.zig");
+const ProcessCard = @import("components/process_card.zig");
 
 const Self = @This();
 
@@ -18,8 +18,8 @@ alloc: Allocator,
 ctx: Context,
 
 title: Label,
-cards: []ProcessCardWidget,
-cardOffset: u16,
+cards: []ProcessCard,
+scroll_offset: u16,
 
 pub fn init(alloc: Allocator, ctx: Context) Self {
     return .{
@@ -27,7 +27,7 @@ pub fn init(alloc: Allocator, ctx: Context) Self {
         .ctx = ctx,
 
         .title = .init(alloc),
-        .cardOffset = 0,
+        .scroll_offset = 0,
         .cards = &.{},
     };
 }
@@ -39,12 +39,11 @@ pub fn deinit(self: *Self) void {
     self.title.deinit();
 }
 
-pub fn handleInput(self: *Self, key: vaxis.Key) void {
-    if (key.matches(vaxis.Key.down, .{})) {
-        if (self.ctx.planner.finished_queue.len - self.cardOffset > 1) self.cardOffset += 1;
-    } else if (key.matches(vaxis.Key.up, .{})) {
-        if (self.cardOffset > 0) self.cardOffset -= 1;
-    }
+pub fn scroll(self: *Self, direction: i2) void {
+    const queue = &self.ctx.planner.finished_queue;
+    self.scroll_offset = @min(self.scroll_offset, queue.len);
+    if (direction == 1 and queue.len - self.scroll_offset > 1) self.scroll_offset += 1;
+    if (direction == -1 and self.scroll_offset > 0) self.scroll_offset -= 1;
 }
 
 pub fn draw(self: *Self, win: Window) !void {
@@ -52,16 +51,26 @@ pub fn draw(self: *Self, win: Window) !void {
     try self.updateCards();
 
     const titleWidth = usize_to(u16, self.title.getWidth());
-    const titleChild = win.child(.{ .x_off = @divTrunc(win.width - titleWidth, 2), .y_off = 0, .width = titleWidth, .height = 1 });
+    const titleChild = win.child(.{
+        .x_off = @divTrunc(win.width - titleWidth, 2),
+        .y_off = 0,
+        .width = titleWidth,
+        .height = 1,
+    });
     self.title.draw(titleChild);
 
     var y_off: u16 = 1;
     for (self.cards) |*card| {
         if (card.process == null) continue;
 
-        const width = ProcessCardWidget.getWidth(win);
+        const width = ProcessCard.getWidth(win);
         const height = card.getHeight();
-        const child = win.child(.{ .x_off = @divTrunc((win.width - width), 2), .y_off = y_off, .width = width, .height = height });
+        const child = win.child(.{
+            .x_off = @divTrunc((win.width - width), 2),
+            .y_off = y_off,
+            .width = width,
+            .height = height,
+        });
         card.draw(child);
 
         y_off += height;
@@ -70,15 +79,15 @@ pub fn draw(self: *Self, win: Window) !void {
     }
 }
 
-pub fn ensureSufficientCards(self: *Self, height: u16) !void {
-    const maxCardsInWindow: u16 = @divFloor(height, ProcessCardWidget.getTypeHeight(.completed)) + 1;
+fn ensureSufficientCards(self: *Self, height: u16) !void {
+    const maxCardsInWindow: u16 = @divCeil(height, ProcessCard.getStageHeight(.finalized));
 
     if (self.cards.len < maxCardsInWindow) {
         self.alloc.free(self.cards);
 
-        self.cards = try self.alloc.alloc(ProcessCardWidget, maxCardsInWindow - self.cards.len);
+        self.cards = try self.alloc.alloc(ProcessCard, maxCardsInWindow);
         for (self.cards) |*card| {
-            card.* = .init(self.alloc, .completed);
+            card.* = .init(self.alloc);
         }
     }
 }
@@ -91,14 +100,17 @@ fn updateCards(self: *Self) !void {
         if (self.ctx.isComplete())
             "Todos los procesos terminados"
         else
-            try self.alloc.print("{d} proceso{s} terminado{s}", .{ queue.len, plural_S, plural_S });
+            try self.alloc.print(
+                "{d} proceso{s} terminado{s}",
+                .{ queue.len, plural_S, plural_S },
+            );
 
     try self.title.changeText(msg);
 
-    const visibleCards = @min(queue.len - self.cardOffset, self.cards.len);
+    const visibleCards = @min(queue.len - self.scroll_offset, self.cards.len);
     for (0..visibleCards) |i| {
-        const p = queue.get(i + self.cardOffset) catch unreachable;
-        try self.cards[i].updateProcess(p);
+        const p = queue.get(i + self.scroll_offset) catch unreachable;
+        try self.cards[i].updateWithProcess(p, .finalized);
     }
     for (visibleCards..self.cards.len) |i| {
         self.cards[i].process = null;

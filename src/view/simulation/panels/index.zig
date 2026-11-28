@@ -5,42 +5,54 @@ const Window = vaxis.Window;
 
 pub const Context = @import("../sim_context.zig");
 
-const PendingProcessesPanelWidget = @import("_pending_processes.zig");
-const CurrentProcessExecutionPanelWidget = @import("_current_process.zig");
-const CompletedProcessesPanelWidget = @import("_completed_processes.zig");
+const InMemoryProcessesPanel = @import("_in_memory_processes.zig");
+const CompletedProcessesPanel = @import("_completed_processes.zig");
 
 const Self = @This();
 
-pendingProcessesPanel: PendingProcessesPanelWidget,
-currentProcessPanel: CurrentProcessExecutionPanelWidget,
-completedProcessesPanel: CompletedProcessesPanelWidget,
+inMemoryProcessesPanel: InMemoryProcessesPanel,
+completedProcessesPanel: CompletedProcessesPanel,
 
 pub fn init(alloc: std.mem.Allocator, ctx: Context) Self {
     return .{
-        .pendingProcessesPanel = .init(alloc, ctx),
-        .currentProcessPanel = .init(alloc, ctx),
+        .inMemoryProcessesPanel = .init(alloc, ctx),
         .completedProcessesPanel = .init(alloc, ctx),
     };
 }
 pub fn deinit(self: *Self) void {
-    self.pendingProcessesPanel.deinit();
-    self.currentProcessPanel.deinit();
+    self.inMemoryProcessesPanel.deinit();
     self.completedProcessesPanel.deinit();
 }
 
 pub fn handleInput(self: *Self, key: vaxis.Key) void {
-    self.completedProcessesPanel.handleInput(key);
+    if (key.matches(vaxis.Key.down, .{})) {
+        self.inMemoryProcessesPanel.scroll(1);
+        self.completedProcessesPanel.scroll(1);
+    } else if (key.matches(vaxis.Key.up, .{})) {
+        self.inMemoryProcessesPanel.scroll(-1);
+        self.completedProcessesPanel.scroll(-1);
+    }
 }
 
 pub fn draw(self: *Self, win: Window) !void {
     const panelWidth = @divFloor(win.width, 3);
 
-    const pendingProcessesPanelChild = win.child(.{ .x_off = 0, .y_off = 0, .width = panelWidth, .height = win.height });
-    try self.pendingProcessesPanel.draw(pendingProcessesPanelChild);
+    // const pendingProcessesPanelChild = win.child(.{ .x_off = 0, .y_off = 0, .width = panelWidth, .height = win.height });
+    // try self.pendingProcessesPanel.draw(pendingProcessesPanelChild);
 
-    const currentProcessPanelChild = win.child(.{ .x_off = panelWidth + 1, .y_off = 0, .width = panelWidth, .height = win.height });
-    try self.currentProcessPanel.draw(currentProcessPanelChild);
+    const inMemoryProcessPanelChild = win.child(.{
+        .x_off = panelWidth + 1,
+        .y_off = 0,
+        .width = panelWidth,
+        .height = win.height,
+    });
+    try self.inMemoryProcessesPanel.draw(inMemoryProcessPanelChild);
 
-    const completedProcessesPanelChild = win.child(.{ .x_off = panelWidth * 2 + 1, .y_off = 0, .width = panelWidth, .height = win.height });
+    const completedProcessesPanelChild = win.child(.{
+        .x_off = panelWidth * 2 + 1,
+        .y_off = 0,
+        .width = panelWidth,
+        .height = win.height,
+    });
     try self.completedProcessesPanel.draw(completedProcessesPanelChild);
 }
