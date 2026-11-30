@@ -51,11 +51,11 @@ pub fn Queue(comptime T: type) type {
         pub fn dequeue(self: *Self) !*T {
             if (self.isEmpty()) return error.UnderFlow;
 
-            const p = self.header.next.data orelse return error.InvalidIndex;
-            self.arena.allocator().destroy(self.header.next);
-
-            self.header.next = self.header.next.next;
+            const node = self.header.next;
+            const p = node.data orelse return error.InvalidIndex;
+            self.header.next = node.next;
             self.header.next.prev = self.header;
+            self.arena.allocator().destroy(node);
 
             self.len -= 1;
 

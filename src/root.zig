@@ -2,3 +2,7 @@
 
 pub const models = @import("models/index.zig");
 pub const utils = @import("utils/index.zig");
+
+test {
+    _ = @import("models/system_memory.zig");
+}

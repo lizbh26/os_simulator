@@ -13,3 +13,7 @@ pub fn main(init: std.process.Init) !void {
         else => std.log.err("Ocurrio un error inesperado.", .{}),
     };
 }
+
+test {
+    _ = @import("view/simulation/panels/_in_memory_processes.zig");
+}

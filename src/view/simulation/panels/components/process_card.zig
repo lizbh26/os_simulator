@@ -111,24 +111,24 @@ fn shouldDrawOp(stage: Process.ProcessStage) bool {
     return stage == .executing or stage == .finalized;
 }
 fn shouldDrawTime(stage: Process.ProcessStage) bool {
-    return stage != .new or stage != .finalized;
+    return stage != .new and stage != .finalized;
 }
 
 pub fn draw(self: *Self, win: Window) void {
-    if (self.process == null) return;
+    if (self.process == null or win.width < 4 or win.height < 2) return;
 
     const container = win.child(.{
         .x_off = 0,
         .y_off = 0,
         .width = Self.getWidth(win),
-        .height = self.getHeight(),
+        .height = @min(win.height, self.getHeight()),
         .border = .{
             .where = .all,
             .style = .{ .fg = .{ .index = 255 } },
         },
     });
 
-    const idLabelWidth = container.width - PADDING_X_INNER * 2;
+    const idLabelWidth = container.width -| PADDING_X_INNER * 2;
     const idChild = container.child(.{
         .x_off = PADDING_X_INNER,
         .y_off = 0,
@@ -138,21 +138,21 @@ pub fn draw(self: *Self, win: Window) void {
     self.idLabel.draw(idChild);
 
     var y_off: i17 = 1;
-    if (!shouldDrawOp(self.stage)) {
+    if (shouldDrawOp(self.stage)) {
         const child = container.child(.{
             .x_off = PADDING_X_INNER,
             .y_off = y_off,
-            .width = container.width - PADDING_X_INNER * 2,
+            .width = container.width -| PADDING_X_INNER * 2,
             .height = 1,
         });
         self.opLabel.draw(child);
         y_off += 1;
     }
-    if (!shouldDrawTime(self.stage)) {
+    if (shouldDrawTime(self.stage)) {
         const child = container.child(.{
             .x_off = PADDING_X_INNER,
             .y_off = y_off,
-            .width = container.width - PADDING_X_INNER * 2,
+            .width = container.width -| PADDING_X_INNER * 2,
             .height = 1,
         });
         self.timeLabel.draw(child);

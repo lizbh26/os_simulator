@@ -75,6 +75,7 @@ pub fn deinit(self: *Self) void {
 
 pub fn bootstrap(self: *Self, ctx: BootstrappingContext) !void {
     self.this_process.id = "OS";
+    self.this_process.size = 5;
     try self.memory.add(&self.this_process);
 
     for (0..ctx.process_count) |_| {
@@ -154,7 +155,7 @@ fn releaseDispatchAndAdmit(self: *Self) !void {
 // NEW -> READY
 fn admitNewProcess(self: *Self) !void {
     const p = self.new_queue.peek() catch return;
-    try self.memory.add(p);
+    self.memory.add(p) catch return;
     try self.ready_queue.enqueue(p);
     p.arrival_time_ms = self.total_ellapsed;
     _ = self.new_queue.dequeue() catch unreachable;

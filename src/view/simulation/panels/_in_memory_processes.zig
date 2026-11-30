@@ -52,6 +52,7 @@ pub fn deinit(self: *Self) void {
     for (self.cards) |*card| {
         card.deinit();
     }
+    self.alloc.free(self.cards);
 }
 
 pub fn scroll(self: *Self, direction: i2) void {
@@ -67,7 +68,10 @@ pub fn scroll(self: *Self, direction: i2) void {
 }
 
 pub fn draw(self: *Self, win: Window) !void {
+    if (win.width == 0 or win.height == 0) return;
+    self.scroll(0);
     try self.ensureSufficientCards(win.height);
+    for (self.cards) |*card| card.process = null;
     try self.updateExecutingCard();
     const card_offset = try self.updateReadyCards();
     try self.updateBlockedCards(card_offset);
@@ -104,7 +108,6 @@ fn updateExecutingCard(self: *Self) !void {
 }
 fn updateReadyCards(self: *Self) !usize {
     const queue = self.ctx.planner.ready_queue;
-    if (self.scroll_offset >= queue.len) return 0;
 
     const plural_S = if (queue.len == 1) "" else "s";
     const msg: []const u8 = if (queue.len == 0)
@@ -117,8 +120,10 @@ fn updateReadyCards(self: *Self) !usize {
     try self.ready_title.changeText(msg);
 
     var i: usize = 1;
-    for (self.scroll_offset..@min(queue.len, self.cards.len)) |_| {
-        const p = queue.get(i) catch unreachable;
+    const start = @min(self.scroll_offset, queue.len);
+    const count = @min(queue.len - start, self.cards.len - i);
+    for (start..start + count) |queue_idx| {
+        const p = try queue.get(queue_idx);
         try self.cards[i].updateWithProcess(p, .ready);
         i += 1;
     }
@@ -141,15 +146,11 @@ fn updateBlockedCards(self: *Self, card_offset: usize) !void {
     var process_offset: usize = 0;
     if (self.scroll_offset >= ready_queue_len) process_offset = self.scroll_offset - ready_queue_len;
 
-    const max_cards = @min(queue.len, self.cards.len - card_offset);
-    var i: usize = card_offset;
-    for (process_offset..max_cards) |_| {
-        const bp = queue.get(i) catch unreachable;
-        try self.cards[i].updateWithBlockedProcess(bp);
-        i += 1;
-    }
-    for (i..self.cards.len) |j| {
-        self.cards[j].process = null;
+    const start = @min(process_offset, queue.len);
+    const count = @min(queue.len - start, self.cards.len - card_offset);
+    for (start..start + count, card_offset..) |queue_idx, card_idx| {
+        const bp = try queue.get(queue_idx);
+        try self.cards[card_idx].updateWithBlockedProcess(bp);
     }
 }
 fn drawCards(self: *Self, win: Window) void {
@@ -163,25 +164,26 @@ fn drawCards(self: *Self, win: Window) void {
     } else {
         card_idx += 1;
     }
+    y_off += 1;
 
+    drawLabel(win, &self.ready_title, &y_off);
     if (self.shouldDrawStageCard(card_idx, .ready)) {
-        drawLabel(win, &self.ready_title, &y_off);
         while (self.shouldDrawStageCard(card_idx, .ready)) {
             self.drawCard(win, &card_idx, &y_off);
         }
-        y_off += 2;
     }
+    y_off = @min(win.height, y_off +| 1);
 
+    drawLabel(win, &self.blocked_title, &y_off);
     if (self.shouldDrawStageCard(card_idx, .blocked)) {
-        drawLabel(win, &self.blocked_title, &y_off);
         while (self.shouldDrawStageCard(card_idx, .blocked)) {
             self.drawCard(win, &card_idx, &y_off);
         }
     }
 }
 fn drawLabel(win: Window, lbl: *Label, y_off: *u16) void {
-    if (lbl.isEmpty()) return;
-    const titleWidth = usize_to(u16, lbl.getWidth());
+    if (lbl.isEmpty() or y_off.* >= win.height) return;
+    const titleWidth = @min(win.width, usize_to(u16, lbl.getWidth()));
     const titleChild = win.child(.{
         .x_off = @divTrunc(win.width - titleWidth, 2),
         .y_off = y_off.*,
@@ -202,28 +204,64 @@ fn shouldDrawStageCard(
 }
 fn drawCard(self: *Self, win: Window, card_idx: *usize, y_off: *u16) void {
     const card = &self.cards[card_idx.*];
-    const height = card.getHeight();
+    defer card_idx.* += 1;
+    if (y_off.* >= win.height) return;
+    const height = @min(card.getHeight(), win.height - y_off.*);
     const child = win.child(.{
         .x_off = @divTrunc(win.width - ProcessCard.getWidth(win), 2),
         .y_off = y_off.*,
-        .width = win.width,
+        .width = ProcessCard.getWidth(win),
         .height = height,
     });
     card.draw(child);
     y_off.* += height;
-    card_idx.* += 1;
 }
 
 fn ensureSufficientCards(self: *Self, height: u16) !void {
-    const y = ProcessCard.getStageHeight(.executing);
-    const maxCardsInWindow: u16 = 1 + @divCeil(height - y, ProcessCard.getStageHeight(.ready));
+    const maxCardsInWindow = 1 + @divCeil(height, ProcessCard.getStageHeight(.ready));
+    if (self.cards.len >= maxCardsInWindow) return;
 
-    if (self.cards.len < maxCardsInWindow) {
-        self.alloc.free(self.cards);
+    const cards = try self.alloc.alloc(ProcessCard, maxCardsInWindow);
+    for (cards) |*card| card.* = .init(self.alloc);
+    for (self.cards) |*card| card.deinit();
+    self.alloc.free(self.cards);
+    self.cards = cards;
+}
 
-        self.cards = try self.alloc.alloc(ProcessCard, maxCardsInWindow);
-        for (self.cards) |*card| {
-            card.* = .init(self.alloc);
-        }
-    }
+test "queue indices remain independent of card slots and scrolling" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    var random = std.Random.DefaultPrng.init(0);
+    var planner = try models.SystemPlanner.init(alloc, random.random());
+    defer planner.deinit();
+    var panel = Self.init(alloc, .{ .planner = &planner });
+    defer panel.deinit();
+    try panel.ensureSufficientCards(20);
+
+    var ready = models.Process.empty;
+    var blocked_process = models.Process.empty;
+    var blocked: models.Process.BlockedProcess = .{ .p = &blocked_process, .ellapsed_ms = 0 };
+    try planner.ready_queue.enqueue(&ready);
+    try planner.blocked_queue.enqueue(&blocked);
+    try panel.updateExecutingCard();
+    var offset = try panel.updateReadyCards();
+    try panel.updateBlockedCards(offset);
+    try std.testing.expect(panel.cards[0].process == null);
+    try std.testing.expect(panel.cards[1].process == &ready);
+    try std.testing.expect(panel.cards[2].process == &blocked_process);
+
+    panel.scroll(1);
+    for (panel.cards) |*card| card.process = null;
+    offset = try panel.updateReadyCards();
+    try panel.updateBlockedCards(offset);
+    try std.testing.expectEqual(@as(usize, 1), offset);
+    try std.testing.expect(panel.cards[1].process == &blocked_process);
+    try std.testing.expect(panel.cards[2].process == null);
+
+    // An outdated viewport is clamped before its next update.
+    panel.scroll_offset = 100;
+    panel.scroll(0);
+    try std.testing.expectEqual(@as(usize, 1), panel.scroll_offset);
+    try panel.ensureSufficientCards(0);
 }
