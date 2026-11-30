@@ -45,16 +45,14 @@ pub fn draw(self: *Self, win: Window) !void {
 
     try self.memoryOverview.draw(win.child(.{
         .x_off = 2,
-        .y_off = 0,
+        .y_off = 1,
         .width = panelWidth - 4,
         .height = win.height,
     }));
 
-    const inMemoryProcessPanelChild = win.child(.{
-        .x_off = panelWidth + 1,
-        .y_off = 0,
+    const borderContainer = win.child(.{
+        .x_off = panelWidth,
         .width = panelWidth,
-        .height = win.height,
         .border = .{
             .glyphs = .single_square,
             .where = .{
@@ -62,12 +60,18 @@ pub fn draw(self: *Self, win: Window) !void {
             },
         },
     });
+    const inMemoryProcessPanelChild = borderContainer.child(.{
+        .x_off = 2,
+        .y_off = 1,
+        .width = panelWidth - 2,
+        .height = win.height,
+    });
     try self.inMemoryProcessesPanel.draw(inMemoryProcessPanelChild);
 
     const completedProcessesPanelChild = win.child(.{
-        .x_off = panelWidth * 2 + 1,
-        .y_off = 0,
-        .width = panelWidth,
+        .x_off = panelWidth * 2 + 2,
+        .y_off = 1,
+        .width = panelWidth - 4,
         .height = win.height,
     });
     try self.completedProcessesPanel.draw(completedProcessesPanelChild);

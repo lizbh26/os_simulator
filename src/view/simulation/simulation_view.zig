@@ -85,7 +85,7 @@ fn drawHeader(self: *Self, win: Window) !void {
 fn drawMainBody(self: *Self, win: Window) !void {
     const mainContainer = win.child(.{
         .x_off = 0,
-        .y_off = HEADER_WIDTH + 1,
+        .y_off = HEADER_WIDTH,
         .width = win.width,
         .height = win.height - HEADER_WIDTH - 1 - FOOTER_WIDTH,
     });

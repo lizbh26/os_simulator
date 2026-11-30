@@ -164,7 +164,7 @@ fn drawCards(self: *Self, win: Window) void {
     } else {
         card_idx += 1;
     }
-    y_off += 1;
+    y_off = @min(win.height, y_off +| 1);
 
     drawLabel(win, &self.ready_title, &y_off);
     if (self.shouldDrawStageCard(card_idx, .ready)) {
@@ -183,14 +183,11 @@ fn drawCards(self: *Self, win: Window) void {
 }
 fn drawLabel(win: Window, lbl: *Label, y_off: *u16) void {
     if (lbl.isEmpty() or y_off.* >= win.height) return;
-    const titleWidth = @min(win.width, usize_to(u16, lbl.getWidth()));
     const titleChild = win.child(.{
-        .x_off = @divTrunc(win.width - titleWidth, 2),
         .y_off = y_off.*,
-        .width = titleWidth,
         .height = 1,
     });
-    lbl.draw(titleChild);
+    lbl.drawCentered(titleChild);
     y_off.* += 1;
 }
 fn shouldDrawStageCard(
