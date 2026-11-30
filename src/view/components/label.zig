@@ -59,3 +59,14 @@ pub fn draw(self: *Self, win: Window) void {
     });
     self.view.draw(child, self.buffer);
 }
+
+pub fn drawCentered(self: *Self, win: Window) void {
+    if (self.buffer.content.items.len < 0) return;
+    const w = @min(win.width, usizeTo(u16, self.getWidth()));
+    const child = win.child(.{
+        .x_off = @divTrunc(win.width - w, 2),
+        .width = w,
+        .height = 1,
+    });
+    self.view.draw(child, self.buffer);
+}
