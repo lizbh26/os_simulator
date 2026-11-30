@@ -7,7 +7,7 @@ pub const Context = @import("../sim_context.zig");
 
 const InMemoryProcessesPanel = @import("_in_memory_processes.zig");
 const CompletedProcessesPanel = @import("_completed_processes.zig");
-const MemoryOverview = @import("memory_overview.zig");
+const MemoryOverview = @import("_memory_overview.zig");
 
 const Self = @This();
 
@@ -44,9 +44,9 @@ pub fn draw(self: *Self, win: Window) !void {
     const panelWidth = @divFloor(win.width, 3);
 
     try self.memoryOverview.draw(win.child(.{
-        .x_off = 0,
+        .x_off = 2,
         .y_off = 0,
-        .width = panelWidth,
+        .width = panelWidth - 4,
         .height = win.height,
     }));
 
@@ -55,6 +55,12 @@ pub fn draw(self: *Self, win: Window) !void {
         .y_off = 0,
         .width = panelWidth,
         .height = win.height,
+        .border = .{
+            .glyphs = .single_square,
+            .where = .{
+                .other = .{ .left = true, .right = true },
+            },
+        },
     });
     try self.inMemoryProcessesPanel.draw(inMemoryProcessPanelChild);
 

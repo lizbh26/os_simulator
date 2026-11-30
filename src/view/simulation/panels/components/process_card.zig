@@ -7,10 +7,10 @@ const Window = vaxis.Window;
 const Label = @import("../../../components/label.zig");
 
 const Process = @import("~").models.Process;
-const usize_to = @import("~").utils.usize_to;
+const getColorCode = @import("../utils.zig").getColorCode;
 
 const MAX_CARD_WIDTH = 50;
-const PADDING_X_INNER = 1;
+const PADDING_X_INNER = 2;
 
 const Self = @This();
 
@@ -102,7 +102,7 @@ pub fn getHeight(self: Self) u16 {
     return getStageHeight(self.stage);
 }
 pub fn getStageHeight(stage: Process.ProcessStage) u16 {
-    var y: u16 = 3;
+    var y: u16 = 2;
     if (shouldDrawOp(stage)) y += 1;
     if (shouldDrawTime(stage)) y += 1;
     return y;
@@ -115,20 +115,29 @@ fn shouldDrawTime(stage: Process.ProcessStage) bool {
 }
 
 pub fn draw(self: *Self, win: Window) void {
-    if (self.process == null or win.width < 4 or win.height < 2) return;
+    const process = self.process orelse return;
+    if (win.width <= PADDING_X_INNER or win.height == 0) return;
+    const style: vaxis.Style = .{ .fg = .{ .index = getColorCode(process.id) } };
+    self.idLabel.updateStyle(style);
+    self.opLabel.updateStyle(style);
+    self.timeLabel.updateStyle(style);
 
     const container = win.child(.{
         .x_off = 0,
         .y_off = 0,
         .width = Self.getWidth(win),
         .height = @min(win.height, self.getHeight()),
-        .border = .{
-            .where = .all,
-            .style = .{ .fg = .{ .index = 255 } },
-        },
     });
 
-    const idLabelWidth = container.width -| PADDING_X_INNER * 2;
+    // Keep the final row empty to separate adjacent cards.
+    for (0..@min(container.height, self.getHeight() - 1)) |row| {
+        container.writeCell(0, @intCast(row), .{
+            .char = .{ .grapheme = "█", .width = 1 },
+            .style = style,
+        });
+    }
+
+    const idLabelWidth = container.width - PADDING_X_INNER;
     const idChild = container.child(.{
         .x_off = PADDING_X_INNER,
         .y_off = 0,
@@ -142,7 +151,7 @@ pub fn draw(self: *Self, win: Window) void {
         const child = container.child(.{
             .x_off = PADDING_X_INNER,
             .y_off = y_off,
-            .width = container.width -| PADDING_X_INNER * 2,
+            .width = container.width - PADDING_X_INNER,
             .height = 1,
         });
         self.opLabel.draw(child);
@@ -152,7 +161,7 @@ pub fn draw(self: *Self, win: Window) void {
         const child = container.child(.{
             .x_off = PADDING_X_INNER,
             .y_off = y_off,
-            .width = container.width -| PADDING_X_INNER * 2,
+            .width = container.width - PADDING_X_INNER,
             .height = 1,
         });
         self.timeLabel.draw(child);

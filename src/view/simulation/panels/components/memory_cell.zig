@@ -8,6 +8,7 @@ const Label = @import("../../../components/label.zig");
 
 const SystemMemory = @import("~").models.SystemMemory;
 const usize_to = @import("~").utils.usize_to;
+const getColorCode = @import("../utils.zig").getColorCode;
 
 pub const WIDTH = SystemMemory.FRAME_SIZE;
 pub const HEIGHT = 2;
@@ -44,12 +45,4 @@ pub fn draw(self: *Self, win: Window) !void {
         });
     }
     self.lbl.draw(win.child(.{ .y_off = 1, .width = @min(WIDTH, win.width), .height = 1 }));
-}
-
-fn getColorCode(text: []const u8) u8 {
-    var code: u8 = 0;
-    for (text) |char| {
-        code +%= char;
-    }
-    return 16 + code % 216;
 }
