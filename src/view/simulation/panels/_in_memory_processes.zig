@@ -56,6 +56,10 @@ pub fn deinit(self: *Self) void {
 
 pub fn scroll(self: *Self, direction: i2) void {
     const available_cards = self.ctx.planner.ready_queue.len + self.ctx.planner.blocked_queue.len;
+    if (available_cards == 0) {
+        self.scroll_offset = 0;
+        return;
+    }
     self.scroll_offset = @min(self.scroll_offset, available_cards - 1);
 
     if (direction == 1 and self.scroll_offset < available_cards - 1) self.scroll_offset += 1;
@@ -180,7 +184,7 @@ fn drawLabel(win: Window, lbl: *Label, y_off: *u16) void {
     const titleWidth = usize_to(u16, lbl.getWidth());
     const titleChild = win.child(.{
         .x_off = @divTrunc(win.width - titleWidth, 2),
-        .y_off = y_off,
+        .y_off = y_off.*,
         .width = titleWidth,
         .height = 1,
     });
@@ -197,11 +201,11 @@ fn shouldDrawStageCard(
     return card.process != null and card.stage == stage;
 }
 fn drawCard(self: *Self, win: Window, card_idx: *usize, y_off: *u16) void {
-    const card = &self.cards[card_idx];
+    const card = &self.cards[card_idx.*];
     const height = card.getHeight();
     const child = win.child(.{
         .x_off = @divTrunc(win.width - ProcessCard.getWidth(win), 2),
-        .y_off = y_off,
+        .y_off = y_off.*,
         .width = win.width,
         .height = height,
     });

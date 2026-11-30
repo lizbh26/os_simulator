@@ -5,13 +5,13 @@ const Process = @import("process.zig");
 
 const utils = @import("../utils/index.zig");
 
-const MEMORY_SIZE = 230;
-const FRAME_SIZE = 5;
-const FRAMES = @divFloor(MEMORY_SIZE, FRAME_SIZE);
+pub const MEMORY_SIZE = 230;
+pub const FRAME_SIZE = 5;
+pub const FRAMES = @divFloor(MEMORY_SIZE, FRAME_SIZE);
 
 const Self = @This();
 
-const MemoryCell = struct {
+pub const MemoryCell = struct {
     p_ptr: ?*Process = null,
     p_idx: usize = 0,
     occupied_n: u8 = 0,

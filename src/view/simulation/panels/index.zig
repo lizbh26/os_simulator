@@ -7,28 +7,34 @@ pub const Context = @import("../sim_context.zig");
 
 const InMemoryProcessesPanel = @import("_in_memory_processes.zig");
 const CompletedProcessesPanel = @import("_completed_processes.zig");
+const MemoryOverview = @import("memory_overview.zig");
 
 const Self = @This();
 
 inMemoryProcessesPanel: InMemoryProcessesPanel,
 completedProcessesPanel: CompletedProcessesPanel,
+memoryOverview: MemoryOverview,
 
 pub fn init(alloc: std.mem.Allocator, ctx: Context) Self {
     return .{
         .inMemoryProcessesPanel = .init(alloc, ctx),
         .completedProcessesPanel = .init(alloc, ctx),
+        .memoryOverview = .init(alloc, ctx),
     };
 }
 pub fn deinit(self: *Self) void {
     self.inMemoryProcessesPanel.deinit();
     self.completedProcessesPanel.deinit();
+    self.memoryOverview.deinit();
 }
 
 pub fn handleInput(self: *Self, key: vaxis.Key) void {
     if (key.matches(vaxis.Key.down, .{})) {
+        self.memoryOverview.scroll(1);
         self.inMemoryProcessesPanel.scroll(1);
         self.completedProcessesPanel.scroll(1);
     } else if (key.matches(vaxis.Key.up, .{})) {
+        self.memoryOverview.scroll(-1);
         self.inMemoryProcessesPanel.scroll(-1);
         self.completedProcessesPanel.scroll(-1);
     }
@@ -37,8 +43,12 @@ pub fn handleInput(self: *Self, key: vaxis.Key) void {
 pub fn draw(self: *Self, win: Window) !void {
     const panelWidth = @divFloor(win.width, 3);
 
-    // const pendingProcessesPanelChild = win.child(.{ .x_off = 0, .y_off = 0, .width = panelWidth, .height = win.height });
-    // try self.pendingProcessesPanel.draw(pendingProcessesPanelChild);
+    try self.memoryOverview.draw(win.child(.{
+        .x_off = 0,
+        .y_off = 0,
+        .width = panelWidth,
+        .height = win.height,
+    }));
 
     const inMemoryProcessPanelChild = win.child(.{
         .x_off = panelWidth + 1,

@@ -58,7 +58,7 @@ pub fn init(
         .finished_queue = try .init(alloc),
 
         .memory = .init(),
-        .this_process = Process.NULL_PROCESS,
+        .this_process = Process.empty,
 
         .total_ellapsed = 0,
         .current_quantum_ms = 0,
