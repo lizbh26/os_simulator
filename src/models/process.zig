@@ -57,6 +57,15 @@ const BLOCKED_TIME_MS = 8000;
 pub const SuspendedProcess = struct {
     id: []const u8,
     size: u16,
+
+    /// Deletes the saved process and frees its owned ID.
+    /// On failure, retains the ID so the suspended record can be retried.
+    pub fn deinit(self: *SuspendedProcess, storage: FileStorage, alloc: std.mem.Allocator) !void {
+        const filename = try alloc.print("process-{s}.txt", .{self.id});
+        defer alloc.free(filename);
+        try storage.remove(filename);
+        alloc.free(self.id);
+    }
 };
 
 pub const BlockedProcess = struct {
