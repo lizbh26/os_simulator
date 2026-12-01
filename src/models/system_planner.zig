@@ -41,6 +41,7 @@ total_ellapsed: i128,
 current_quantum_ms: i128,
 
 is_paused: bool,
+file_storage: ?FileStorage = null,
 
 pub fn init(
     alloc: std.mem.Allocator,
@@ -74,7 +75,12 @@ pub fn deinit(self: *Self) void {
     self.ready_queue.deinit();
     self.blocked_queue.deinit();
     while (self.suspended_queue.dequeue() catch null) |suspended| {
-        self.alloc.free(suspended.id);
+        if (self.file_storage) |storage| {
+            suspended.deinit(storage, self.alloc) catch |err| {
+                std.log.err("No se pudo eliminar el archivo del proceso {s}: {s}", .{ suspended.id, @errorName(err) });
+                self.alloc.free(suspended.id);
+            };
+        } else self.alloc.free(suspended.id);
         self.alloc.destroy(suspended);
     }
     self.suspended_queue.deinit();
@@ -207,7 +213,9 @@ pub fn suspendBlockedProcess(self: *Self, storage: FileStorage) !void {
     errdefer self.alloc.free(suspended.id);
     const filename = try self.alloc.print("process-{s}.txt", .{p.id});
     defer self.alloc.free(filename);
+    self.file_storage = storage;
     try p.writeToFile(storage, self.alloc, filename);
+    errdefer storage.remove(filename) catch {};
     try self.suspended_queue.enqueue(suspended);
 
     _ = self.blocked_queue.dequeue() catch unreachable;
@@ -236,11 +244,13 @@ pub fn resumeSuspendedProcess(self: *Self, storage: FileStorage) !void {
     try self.memory.add(p);
     errdefer self.memory.remove(p);
     try self.ready_queue.enqueue(p);
+    errdefer _ = self.ready_queue.dequeueLast() catch unreachable;
+    try suspended.deinit(storage, self.alloc);
 
     _ = self.suspended_queue.dequeue() catch unreachable;
-    self.alloc.free(suspended.id);
     self.alloc.destroy(suspended);
 }
+
 // RUNNING -> DONE
 fn releaseCurrentProcess(self: *Self) !void {
     const p = self.current_process orelse return;
@@ -261,10 +271,10 @@ test "suspend blocked head and restore at ready tail only with sufficient memory
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     var random = std.Random.DefaultPrng.init(0);
-    var planner = try Self.init(arena.allocator(), random.random());
-    defer planner.deinit();
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
+    var planner = try Self.init(arena.allocator(), random.random());
+    defer planner.deinit();
     const storage = FileStorage.init(std.testing.io, tmp.dir);
     try planner.suspendBlockedProcess(storage);
     try planner.resumeSuspendedProcess(storage);
@@ -321,10 +331,10 @@ test "failed suspension and restoration preserve queues and frames" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     var random = std.Random.DefaultPrng.init(0);
-    var planner = try Self.init(arena.allocator(), random.random());
-    defer planner.deinit();
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
+    var planner = try Self.init(arena.allocator(), random.random());
+    defer planner.deinit();
     const storage = FileStorage.init(std.testing.io, tmp.dir);
     try planner.createProcess();
     planner.dispatchReadyProcess();
@@ -344,4 +354,33 @@ test "failed suspension and restoration preserve queues and frames" {
     try std.testing.expectEqual(@as(usize, 1), planner.suspended_queue.len);
     try std.testing.expectEqual(@as(usize, 0), planner.ready_queue.len);
     try std.testing.expectEqual(free_suspended, planner.memory.remaining_free);
+}
+
+test "shutdown removes suspended and resumed files but preserves unrelated files" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const storage = FileStorage.init(std.testing.io, tmp.dir);
+    try storage.write("keep.txt", "unrelated");
+    var random = std.Random.DefaultPrng.init(0);
+    {
+        var planner = try Self.init(arena.allocator(), random.random());
+        defer planner.deinit();
+        try planner.createProcess();
+        planner.dispatchReadyProcess();
+        try planner.blockCurrentProcess();
+        try planner.suspendBlockedProcess(storage);
+        try planner.createProcess();
+        planner.dispatchReadyProcess();
+        try planner.blockCurrentProcess();
+        try planner.suspendBlockedProcess(storage);
+        try planner.resumeSuspendedProcess(storage);
+        try std.testing.expectError(error.FileNotFound, storage.read(std.testing.allocator, "process-1.txt"));
+    }
+    try std.testing.expectError(error.FileNotFound, storage.read(std.testing.allocator, "process-1.txt"));
+    try std.testing.expectError(error.FileNotFound, storage.read(std.testing.allocator, "process-2.txt"));
+    const kept = try storage.read(std.testing.allocator, "keep.txt");
+    defer std.testing.allocator.free(kept);
+    try std.testing.expectEqualStrings("unrelated", kept);
 }

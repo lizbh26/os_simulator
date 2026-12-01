@@ -23,6 +23,15 @@ pub fn read(self: Self, alloc: std.mem.Allocator, filename: []const u8) ![]u8 {
     return self.dir.readFileAlloc(self.io, filename, alloc, .limited(1024 * 1024));
 }
 
+/// Missing files are already clean; other deletion failures are reported.
+pub fn remove(self: Self, filename: []const u8) !void {
+    try validateFilename(filename);
+    self.dir.deleteFile(self.io, filename) catch |err| switch (err) {
+        error.FileNotFound => return,
+        else => return err,
+    };
+}
+
 fn validateFilename(filename: []const u8) !void {
     if (filename.len == 0 or std.mem.eql(u8, filename, ".") or std.mem.eql(u8, filename, "..") or
         std.mem.indexOfAny(u8, filename, "/\\\x00") != null)

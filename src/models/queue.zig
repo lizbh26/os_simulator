@@ -61,6 +61,17 @@ pub fn Queue(comptime T: type) type {
 
             return p;
         }
+        /// Removes the tail, including rollback of an appended item.
+        pub fn dequeueLast(self: *Self) !*T {
+            if (self.isEmpty()) return error.UnderFlow;
+            const node = self.header.prev;
+            const p = node.data orelse return error.InvalidIndex;
+            self.header.prev = node.prev;
+            self.header.prev.next = self.header;
+            self.arena.allocator().destroy(node);
+            self.len -= 1;
+            return p;
+        }
         pub fn peek(self: Self) !*T {
             if (self.isEmpty()) return error.UnderFlow;
             return self.header.next.data.?;
@@ -82,4 +93,21 @@ fn UndirectedNode(comptime T: type) type {
             self.data = data;
         }
     };
+}
+
+test "tail rollback preserves the queue head and empty state" {
+    var queue = try Queue(u8).init(std.testing.allocator);
+    defer queue.deinit();
+    var first: u8 = 1;
+    var last: u8 = 2;
+    try queue.enqueue(&first);
+    try queue.enqueue(&last);
+    try std.testing.expect((try queue.dequeueLast()) == &last);
+    try std.testing.expect((try queue.peek()) == &first);
+    try std.testing.expectEqual(@as(usize, 1), queue.len);
+    try std.testing.expect((try queue.dequeueLast()) == &first);
+    try std.testing.expect(queue.isEmpty());
+    try std.testing.expectError(error.UnderFlow, queue.dequeueLast());
+    try queue.enqueue(&last);
+    try std.testing.expect((try queue.dequeue()) == &last);
 }
