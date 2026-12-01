@@ -8,7 +8,7 @@ const Label = @import("../../../components/label.zig");
 
 const SystemMemory = @import("~").models.SystemMemory;
 const usize_to = @import("~").utils.usize_to;
-const getColorCode = @import("../utils.zig").getColorCode;
+const getColorCode = @import("../../utils.zig").getColorCode;
 
 pub const WIDTH = SystemMemory.FRAME_SIZE;
 pub const HEIGHT = 2;

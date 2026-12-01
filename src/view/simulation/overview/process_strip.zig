@@ -10,6 +10,8 @@ const Label = @import("../../components/label.zig");
 const usize_to = @import("~").utils.usize_to;
 const time = @import("~").utils.time;
 
+const getColorCode = @import("../utils.zig").getColorCode;
+
 const MAX_OP_PADDED_WIDTH = 40;
 
 const StripConfig = struct { p: *Process, stage: Process.ProcessStage, total_ellapsed_ms: i128, blocked_ms: ?i128 = null };
@@ -26,17 +28,7 @@ timeLabel: Label,
 pub fn init(self: *Self, alloc: Allocator, config: StripConfig) !void {
     self.* = .{
         .alloc = alloc,
-        .style = .{
-            .fg = .{
-                .index = switch (config.stage) {
-                    .new => 250,
-                    .ready => 12,
-                    .executing => 10,
-                    .blocked => 9,
-                    .finalized => 5,
-                },
-            },
-        },
+        .style = .{},
         .idLabel = .init(alloc),
         .opLabel = .init(alloc),
         .timeLabel = .init(alloc),
@@ -141,6 +133,7 @@ fn update(self: *Self, config: StripConfig) !void {
 
     try self.timeLabel.changeText(time_str);
 
+    self.style = .{ .fg = .{ .index = getColorCode(config.p.id) } };
     self.idLabel.updateStyle(self.style);
     self.opLabel.updateStyle(self.style);
     self.timeLabel.updateStyle(self.style);
@@ -177,14 +170,18 @@ pub fn getDimensions(self: *Self, win: Window) struct { id: u16, op: u16, time: 
 pub fn draw(self: *Self, win: Window) void {
     const dim = self.getDimensions(win);
 
-    const container = win.child(.{
-        .x_off = @divFloor(win.width - dim.total, 2),
-        .width = @min(dim.total, win.width),
+    const borders = win.child(.{
         .height = dim.rows + 1,
         .border = .{
             .where = .bottom,
             .style = self.style,
         },
+    });
+
+    const container = borders.child(.{
+        .x_off = @divFloor(borders.width - dim.total, 2),
+        .width = @min(dim.total, borders.width),
+        .height = dim.rows,
     });
 
     const idChild = container.child(.{ .width = dim.id });

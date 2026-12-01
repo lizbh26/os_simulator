@@ -7,7 +7,7 @@ const Window = vaxis.Window;
 const Label = @import("../../../components/label.zig");
 
 const Process = @import("~").models.Process;
-const getColorCode = @import("../utils.zig").getColorCode;
+const getColorCode = @import("../../utils.zig").getColorCode;
 
 const MAX_CARD_WIDTH = 50;
 const PADDING_X_INNER = 2;
