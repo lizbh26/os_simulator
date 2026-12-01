@@ -13,6 +13,7 @@ prev_tick: ?zeit.Instant,
 phase: enum { input, simulation, overview },
 
 planner: SystemPlanner,
+storage: @import("~").models.FileStorage,
 plannerBootstrap: SystemPlanner.BootstrappingContext,
 
 pub fn init(self: *Self, alloc: std.mem.Allocator, io: std.Io) !void {
@@ -23,6 +24,7 @@ pub fn init(self: *Self, alloc: std.mem.Allocator, io: std.Io) !void {
         .prev_tick = null,
 
         .planner = try .init(alloc, self.randomSource.interface()),
+        .storage = .init(io, .cwd()),
         .plannerBootstrap = .init(),
 
         .phase = .input,

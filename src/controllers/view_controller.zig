@@ -75,6 +75,10 @@ fn handleSimulationKeys(self: *Self, key: vaxis.Key) !bool {
             try planner.failCurrentProcess();
         } else if (key.matches('n', .{})) {
             try planner.createProcess();
+        } else if (key.matches('s', .{})) {
+            try planner.suspendBlockedProcess(self.ctx.storage);
+        } else if (key.matches('r', .{})) {
+            try planner.resumeSuspendedProcess(self.ctx.storage);
         } else return false;
     }
     return true;
