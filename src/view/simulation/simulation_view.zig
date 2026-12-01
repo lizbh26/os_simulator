@@ -53,10 +53,10 @@ pub fn deinit(self: *Self) void {
     self.footer.deinit();
 }
 
-pub fn handleInput(self: *Self, key: vaxis.Key) !void {
+pub fn scroll(self: *Self, direction: i2) void {
     switch (self.currentView) {
-        .panels => self.panels.handleInput(key),
-        .overview => self.overview.handleInput(key),
+        .panels => self.panels.scroll(direction),
+        .overview => self.overview.scroll(direction),
     }
 }
 

@@ -40,10 +40,10 @@ pub fn deinit(self: *Self) void {
     self.title.deinit();
 }
 
-pub fn handleInput(self: *Self, key: vaxis.Key) void {
-    if (key.matches(vaxis.Key.down, .{})) {
+pub fn scroll(self: *Self, direction: i2) void {
+    if (direction == 1) {
         if (self.offset < self.ctx.planner.process_count - 1) self.offset += 1;
-    } else if (key.matches(vaxis.Key.up, .{})) {
+    } else if (direction == -1) {
         if (self.offset > 0) self.offset -= 1;
     }
 }

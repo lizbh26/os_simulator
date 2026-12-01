@@ -28,16 +28,10 @@ pub fn deinit(self: *Self) void {
     self.memoryOverview.deinit();
 }
 
-pub fn handleInput(self: *Self, key: vaxis.Key) void {
-    if (key.matches(vaxis.Key.down, .{})) {
-        self.memoryOverview.scroll(1);
-        self.inMemoryProcessesPanel.scroll(1);
-        self.completedProcessesPanel.scroll(1);
-    } else if (key.matches(vaxis.Key.up, .{})) {
-        self.memoryOverview.scroll(-1);
-        self.inMemoryProcessesPanel.scroll(-1);
-        self.completedProcessesPanel.scroll(-1);
-    }
+pub fn scroll(self: *Self, direction: i2) void {
+    self.memoryOverview.scroll(direction);
+    self.inMemoryProcessesPanel.scroll(direction);
+    self.completedProcessesPanel.scroll(direction);
 }
 
 pub fn draw(self: *Self, win: Window) !void {

@@ -27,11 +27,16 @@ pub fn deinit(self: *Self) void {
 }
 
 pub fn handleInput(self: *Self, key: vaxis.Key) !void {
+    if (key.matches(vaxis.Key.down, .{})) {
+        self.handleScroll(1);
+    } else if (key.matches(vaxis.Key.up, .{})) {
+        self.handleScroll(-1);
+    }
+
     switch (self.ctx.phase) {
         .input => try self.bootstrapperView.handleInput(key),
         .simulation => {
             if (try self.handleSimulationKeys(key)) return;
-            try self.simulationView.handleInput(key);
         },
         .overview => {
             if (self.ctx.planner.isComplete()) return;
@@ -39,8 +44,14 @@ pub fn handleInput(self: *Self, key: vaxis.Key) !void {
             if (key.matches('c', .{})) {
                 self.ctx.phase = .simulation;
                 self.ctx.planner.is_paused = false;
-            } else try self.simulationView.handleInput(key);
+            }
         },
+    }
+}
+pub fn handleScroll(self: *Self, direction: i2) void {
+    switch (self.ctx.phase) {
+        .input => {},
+        .simulation, .overview => self.simulationView.scroll(direction),
     }
 }
 
