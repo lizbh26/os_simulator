@@ -54,6 +54,11 @@ pub fn getWaitTimeMs(self: Self, total_ellapsed_ms: i128) i128 {
 }
 
 const BLOCKED_TIME_MS = 8000;
+pub const SuspendedProcess = struct {
+    id: []const u8,
+    size: u16,
+};
+
 pub const BlockedProcess = struct {
     p: *Self,
     ellapsed_ms: i128,
