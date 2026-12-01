@@ -34,7 +34,11 @@ pub fn deinit(self: *Self) void {
 
 pub fn draw(self: *Self, win: Window) !void {
     const id = if (self.cell.p_ptr) |p| p.id else "-";
-    try self.lbl.changeText(id);
+    const lbl = if (self.cell.p_ptr) |p|
+        try self.alloc.print("{s}:{d}", .{ p.id, self.cell.p_idx })
+    else
+        "-";
+    try self.lbl.changeText(lbl);
     const color: vaxis.Color = .{ .index = if (self.cell.p_ptr != null) getColorCode(id) else 245 };
     self.lbl.updateStyle(.{ .fg = color });
 
