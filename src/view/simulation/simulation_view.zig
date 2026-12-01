@@ -35,7 +35,7 @@ pub fn init(alloc: Allocator, ctx: Context) !Self {
 
         .header = try .init(alloc, .{
             .ellapsed = &ctx.planner.total_ellapsed,
-            .pendingProcesses = &ctx.planner.new_queue.len,
+            .pendingProcesses = &ctx.planner.new_queue,
             .quantum = &ctx.planner.quantum,
         }),
         .panels = .init(alloc, ctx),

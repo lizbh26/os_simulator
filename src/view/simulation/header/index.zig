@@ -5,6 +5,8 @@ const Allocator = std.mem.Allocator;
 const vaxis = @import("vaxis");
 const Window = vaxis.Window;
 
+const models = @import("~").models;
+
 const Label = @import("../../components/label.zig");
 const TimerWidget = @import("timer.zig");
 
@@ -14,7 +16,7 @@ const Self = @This();
 
 pub const InitContext = struct {
     ellapsed: *const i128,
-    pendingProcesses: *const usize,
+    pendingProcesses: *const models.Queue(models.Process),
     quantum: *const usize,
 };
 
@@ -82,14 +84,19 @@ fn updateQuantumLabel(self: *Self) !void {
     );
 }
 fn updatePendingProcessesLabel(self: *Self) !void {
-    const p = self.ctx.pendingProcesses.*;
+    const p = self.ctx.pendingProcesses.len;
     const plural_S = if (p == 1) "" else "s";
 
     try self.pendingProcessesLabel.changeText(
         if (p > 0)
             try self.alloc.print(
-                "{d} proceso{s} nuevo{s} en espera",
-                .{ p, plural_S, plural_S },
+                "{d} proceso{s} nuevo{s} en espera  |  Siguiente proceso de tamaño {d}",
+                .{
+                    p,
+                    plural_S,
+                    plural_S,
+                    (self.ctx.pendingProcesses.get(0) catch unreachable).size,
+                },
             )
         else
             "",
