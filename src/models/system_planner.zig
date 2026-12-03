@@ -101,11 +101,10 @@ pub fn bootstrap(self: *Self, ctx: BootstrappingContext) !void {
 }
 pub fn createProcess(self: *Self) !void {
     const p = try self.alloc.create(Process);
-    p.* = .empty;
+    p.* = try .init(self.random);
 
     self.process_count += 1;
     p.id = try self.alloc.print("{d}", .{self.process_count});
-    try p.seed(self.random);
 
     try self.new_queue.enqueue(p);
     try self.admitNewProcess();
@@ -191,7 +190,7 @@ pub fn blockCurrentProcess(self: *Self) !void {
     const p = self.current_process orelse return;
 
     const blocked = try self.alloc.create(Process.BlockedProcess);
-    blocked.init(p);
+    blocked.* = .init(p);
     try self.blocked_queue.enqueue(blocked);
 
     self.current_process = null;

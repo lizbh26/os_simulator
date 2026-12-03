@@ -14,7 +14,13 @@ pub fn init(io: std.Io, dir: std.Io.Dir) Self {
 /// Creates or replaces a file in this folder.
 pub fn write(self: Self, filename: []const u8, content: []const u8) !void {
     try validateFilename(filename);
-    try self.dir.writeFile(self.io, .{ .sub_path = filename, .data = content });
+    try self.dir.writeFile(
+        self.io,
+        .{
+            .sub_path = filename,
+            .data = content,
+        },
+    );
 }
 
 /// The caller owns the returned bytes and frees them with alloc.free().
@@ -33,7 +39,8 @@ pub fn remove(self: Self, filename: []const u8) !void {
 }
 
 fn validateFilename(filename: []const u8) !void {
-    if (filename.len == 0 or std.mem.eql(u8, filename, ".") or std.mem.eql(u8, filename, "..") or
+    if (filename.len == 0 or std.mem.eql(u8, filename, ".") or
+        std.mem.eql(u8, filename, "..") or
         std.mem.indexOfAny(u8, filename, "/\\\x00") != null)
         return error.InvalidFilename;
 }

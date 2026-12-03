@@ -5,36 +5,27 @@ const FileStorage = @import("file_storage.zig");
 
 const Self = @This();
 
-id: []const u8,
-operation: Operation,
+id: []const u8 = "NULO",
+operation: Operation = .empty,
 
-size: u16,
-estimated_time_ms: i128,
+size: u16 = 0,
+estimated_time_ms: i128 = 1,
 
-service_time_ms: i128, // Tiempo de servicio
-arrival_time_ms: i128, // Tiempo de llegada
-response_time_ms: ?i128, // Tiempo de respuesta
-finalization_time_ms: i128, // Tiempo de finalizacion
+service_time_ms: i128 = 0, // Tiempo de servicio
+arrival_time_ms: i128 = 0, // Tiempo de llegada
+response_time_ms: ?i128 = null, // Tiempo de respuesta
+finalization_time_ms: i128 = 0, // Tiempo de finalizacion
 
-pub const empty: Self = .{
-    .id = "NULO",
-    .operation = .empty,
-
-    .size = 0,
-    .estimated_time_ms = 1,
-
-    .service_time_ms = 0,
-    .arrival_time_ms = 0,
-    .response_time_ms = null,
-    .finalization_time_ms = 0,
-};
-pub fn seed(
-    self: *Self,
-    random: std.Random,
-) !void {
-    self.operation = .init(random);
-    self.estimated_time_ms = random.intRangeAtMost(i128, 5, 20) * 1000;
-    self.size = random.intRangeAtMost(u16, 6, 30);
+pub const empty: Self = .{};
+pub fn init(random: std.Random) !Self {
+    return .{
+        .operation = .init(random),
+        .estimated_time_ms = random.intRangeAtMost(i128, 5, 20) * 1000,
+        .size = random.intRangeAtMost(u16, 6, 30),
+    };
+}
+pub fn deinit(self: Self, alloc: std.mem.Allocator) void {
+    alloc.free(self.id);
 }
 
 pub fn isDone(self: Self) bool {
@@ -69,12 +60,20 @@ pub const SuspendedProcess = struct {
 };
 
 pub const BlockedProcess = struct {
+    const BLOCKED_TIME_MS = 8000;
+
     p: *Self,
     ellapsed_ms: i128,
 
-    pub fn init(self: *BlockedProcess, p: *Self) void {
-        self.p = p;
-        self.ellapsed_ms = 0;
+    pub fn init(p: *Self) BlockedProcess {
+        return .{
+            .p = p,
+            .ellapsed_ms = 0,
+        };
+    }
+    pub fn deinit(self: *BlockedProcess, alloc: std.mem.Allocator) void {
+        self.p.deinit(alloc);
+        alloc.destroy(self.p);
     }
 
     pub fn isDone(self: *const BlockedProcess) bool {
