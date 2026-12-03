@@ -1,7 +1,7 @@
 const std = @import("std");
 const zeit = @import("zeit");
 
-const SystemPlanner = @import("~").models.SystemPlanner;
+const models = @import("~").models;
 
 const Self = @This();
 
@@ -9,12 +9,12 @@ alloc: std.mem.Allocator,
 randomSource: std.Random.IoSource,
 
 prev_tick: ?zeit.Instant,
-
 phase: enum { input, simulation, overview },
 
-planner: SystemPlanner,
-storage: @import("~").models.FileStorage,
-plannerBootstrap: SystemPlanner.BootstrappingContext,
+planner: models.SystemPlanner,
+plannerBootstrap: models.SystemPlanner.BootstrappingContext,
+
+storage: models.FileStorage,
 
 pub fn init(self: *Self, alloc: std.mem.Allocator, io: std.Io) !void {
     self.* = .{
@@ -22,22 +22,28 @@ pub fn init(self: *Self, alloc: std.mem.Allocator, io: std.Io) !void {
         .randomSource = .{ .io = io },
 
         .prev_tick = null,
+        .phase = .input,
 
-        .planner = try .init(alloc, self.randomSource.interface()),
-        .storage = .init(io, .cwd()),
+        .planner = try .init(
+            alloc,
+            self.randomSource.interface(),
+        ),
         .plannerBootstrap = .init(),
 
-        .phase = .input,
+        .storage = .init(io, .cwd()),
     };
 }
 pub fn deinit(self: *Self) void {
-    self.planner.deinit();
+    self.planner.deinit(self.storage);
 }
 
 pub fn tick(self: *Self, now: zeit.Instant) !void {
     if (self.prev_tick) |prev| {
         const delta_nano = now.timestamp - prev.timestamp;
-        const delta_ms = zeit.instant(.{ .unix_nano = delta_nano }, &zeit.utc).milliTimestamp();
+        const delta_ms = zeit.instant(
+            .{ .unix_nano = delta_nano },
+            &zeit.utc,
+        ).milliTimestamp();
 
         switch (self.phase) {
             .input => {

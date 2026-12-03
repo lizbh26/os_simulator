@@ -1,4 +1,5 @@
 const std = @import("std");
+const Allocator = std.mem.Allocator;
 
 const Process = @import("process.zig");
 const Queue = @import("queue.zig").Queue;
@@ -21,7 +22,7 @@ pub const BootstrappingContext = struct {
     }
 };
 
-alloc: std.mem.Allocator,
+alloc: Allocator,
 random: std.Random,
 
 process_count: usize,
@@ -41,10 +42,9 @@ total_ellapsed: i128,
 current_quantum_ms: i128,
 
 is_paused: bool,
-file_storage: ?FileStorage = null,
 
 pub fn init(
-    alloc: std.mem.Allocator,
+    alloc: Allocator,
     random: std.Random,
 ) !Self {
     return .{
@@ -70,17 +70,18 @@ pub fn init(
         .is_paused = false,
     };
 }
-pub fn deinit(self: *Self) void {
+pub fn deinit(self: *Self, storage: FileStorage) void {
     self.new_queue.deinit();
     self.ready_queue.deinit();
     self.blocked_queue.deinit();
     while (self.suspended_queue.dequeue() catch null) |suspended| {
-        if (self.file_storage) |storage| {
-            suspended.deinit(storage, self.alloc) catch |err| {
-                std.log.err("No se pudo eliminar el archivo del proceso {s}: {s}", .{ suspended.id, @errorName(err) });
-                self.alloc.free(suspended.id);
-            };
-        } else self.alloc.free(suspended.id);
+        suspended.deinit(self.alloc, storage) catch |err| {
+            std.log.err(
+                "No se pudo eliminar el archivo del proceso {s}: {s}",
+                .{ suspended.id, @errorName(err) },
+            );
+            self.alloc.free(suspended.id);
+        };
         self.alloc.destroy(suspended);
     }
     self.suspended_queue.deinit();
@@ -204,47 +205,56 @@ fn unblockProcess(self: *Self, bp: *Process.BlockedProcess) !void {
 
 // BLOCKED -> SUSPENDED: persist the process before releasing its frames.
 pub fn suspendBlockedProcess(self: *Self, storage: FileStorage) !void {
-    const blocked = self.blocked_queue.peek() catch return;
-    const p = blocked.p;
+    const bp = self.blocked_queue.peek() catch return;
+    const p = bp.p;
+
     const suspended = try self.alloc.create(Process.SuspendedProcess);
     errdefer self.alloc.destroy(suspended);
-    suspended.* = .{ .id = try self.alloc.dupe(u8, p.id), .size = p.size };
-    errdefer self.alloc.free(suspended.id);
-    const filename = try self.alloc.print("process-{s}.txt", .{p.id});
-    defer self.alloc.free(filename);
-    self.file_storage = storage;
-    try p.writeToFile(storage, self.alloc, filename);
-    errdefer storage.remove(filename) catch {};
-    try self.suspended_queue.enqueue(suspended);
 
+    suspended.* = .{
+        .id = try self.alloc.dupe(u8, p.id),
+        .size = p.size,
+    };
+    errdefer self.alloc.free(suspended.id);
+
+    const filename = try p.writeToFile(storage, self.alloc);
+    defer self.alloc.free(filename);
+    errdefer storage.remove(filename) catch {};
+
+    try self.suspended_queue.enqueue(suspended);
     _ = self.blocked_queue.dequeue() catch unreachable;
+
     self.memory.remove(p);
-    self.alloc.destroy(blocked);
-    self.alloc.free(p.id);
-    self.alloc.destroy(p);
+    bp.deinit(self.alloc);
+    self.alloc.destroy(bp);
 }
 
 // SUSPENDED -> READY: only the head is eligible, and it joins the ready tail.
 pub fn resumeSuspendedProcess(self: *Self, storage: FileStorage) !void {
     const suspended = self.suspended_queue.peek() catch return;
     if (self.memory.remaining_free < @divCeil(suspended.size, Memory.FRAME_SIZE)) return;
-    const filename = try self.alloc.print("process-{s}.txt", .{suspended.id});
-    defer self.alloc.free(filename);
-    const loaded = try Process.readFromFile(storage, self.alloc, filename);
-    defer loaded.deinit();
-    if (!std.mem.eql(u8, loaded.value.id, suspended.id) or loaded.value.size != suspended.size)
+
+    const loaded = try Process.readFromFile(
+        storage,
+        self.alloc,
+        suspended.id,
+    );
+
+    if (!std.mem.eql(u8, loaded.id, suspended.id) or
+        loaded.size != suspended.size)
         return error.InvalidProcessFile;
 
     const p = try self.alloc.create(Process);
     errdefer self.alloc.destroy(p);
-    p.* = loaded.value;
-    p.id = try self.alloc.dupe(u8, loaded.value.id);
-    errdefer self.alloc.free(p.id);
+    p.* = loaded;
+
     try self.memory.add(p);
     errdefer self.memory.remove(p);
+
     try self.ready_queue.enqueue(p);
     errdefer _ = self.ready_queue.dequeueLast() catch unreachable;
-    try suspended.deinit(storage, self.alloc);
+
+    try suspended.deinit(self.alloc, storage);
 
     _ = self.suspended_queue.dequeue() catch unreachable;
     self.alloc.destroy(suspended);
@@ -272,9 +282,9 @@ test "suspend blocked head and restore at ready tail only with sufficient memory
     var random = std.Random.DefaultPrng.init(0);
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    var planner = try Self.init(arena.allocator(), random.random());
-    defer planner.deinit();
     const storage = FileStorage.init(std.testing.io, tmp.dir);
+    var planner = try Self.init(arena.allocator(), random.random());
+    defer planner.deinit(storage);
     try planner.suspendBlockedProcess(storage);
     try planner.resumeSuspendedProcess(storage);
 
@@ -299,9 +309,9 @@ test "suspend blocked head and restore at ready tail only with sufficient memory
     try std.testing.expectEqual(first_size, (try planner.suspended_queue.peek()).size);
     try std.testing.expectEqual(free_with_both + @divCeil(first_size, Memory.FRAME_SIZE), planner.memory.remaining_free);
     try std.testing.expect(!planner.isComplete());
-    const saved = try Process.readFromFile(storage, std.testing.allocator, "process-1.txt");
-    defer saved.deinit();
-    try std.testing.expectEqual(@as(i128, 1234), saved.value.service_time_ms);
+    const saved = try Process.readFromFile(storage, std.testing.allocator, "1");
+    defer saved.deinit(std.testing.allocator);
+    try std.testing.expectEqual(@as(i128, 1234), saved.service_time_ms);
 
     try planner.createProcess();
     const ready_head = try planner.ready_queue.peek();
@@ -332,9 +342,9 @@ test "failed suspension and restoration preserve queues and frames" {
     var random = std.Random.DefaultPrng.init(0);
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    var planner = try Self.init(arena.allocator(), random.random());
-    defer planner.deinit();
     const storage = FileStorage.init(std.testing.io, tmp.dir);
+    var planner = try Self.init(arena.allocator(), random.random());
+    defer planner.deinit(storage);
     try planner.createProcess();
     planner.dispatchReadyProcess();
     try planner.blockCurrentProcess();
@@ -365,7 +375,7 @@ test "shutdown removes suspended and resumed files but preserves unrelated files
     var random = std.Random.DefaultPrng.init(0);
     {
         var planner = try Self.init(arena.allocator(), random.random());
-        defer planner.deinit();
+        defer planner.deinit(storage);
         try planner.createProcess();
         planner.dispatchReadyProcess();
         try planner.blockCurrentProcess();
