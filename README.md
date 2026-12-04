@@ -82,10 +82,20 @@ You can also run the compiled executable:
 
 ## Testing
 
-Run the test suite with:
+Run both model and view tests with:
 
 ```bash
 zig build test
+```
+
+This command supplies the `~`, `vaxis`, and `zeit` modules and runs both
+suites. Running a view file directly with `zig test <file>` does not load
+these build dependencies and can fail with `no module named '~'`.
+
+To show results for each suite:
+
+```bash
+zig build test --summary all
 ```
 
 ## How It Works
