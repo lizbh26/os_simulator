@@ -45,6 +45,8 @@ pub fn draw(self: *Self, win: vaxis.Window) !void {
     }
     self.offset = @min(self.offset, self.countStrips() - 1);
 
+    if (win.width <= 4) return;
+    const strips_container = win.child(.{ .x_off = 2, .width = win.width - 4 });
     var strip_idx: usize = 0;
     var y: u16 = 2;
     const memory = self.memory;
@@ -54,7 +56,7 @@ pub fn draw(self: *Self, win: vaxis.Window) !void {
             if (strip_idx >= self.offset and y < win.height) {
                 var size_buf: [32]u8 = undefined;
                 const size = try std.fmt.bufPrint(&size_buf, "Tamaño: {d}", .{p.size});
-                y += try self.strips.items[strip_idx].draw(win.child(.{ .y_off = y }), memory, size, p.id, idx, getColorCode(p.id));
+                y += try self.strips.items[strip_idx].draw(strips_container.child(.{ .y_off = y }), memory, size, p.id, idx, getColorCode(p.id));
             }
             strip_idx += 1;
         }
@@ -62,6 +64,6 @@ pub fn draw(self: *Self, win: vaxis.Window) !void {
     if (y < win.height) {
         var size_buf: [32]u8 = undefined;
         const size = try std.fmt.bufPrint(&size_buf, "Libres: {d}", .{memory.remaining_free});
-        _ = try self.strips.items[strip_idx].draw(win.child(.{ .y_off = y }), memory, size, "Marcos libres", memory.next_free_idx, 255);
+        _ = try self.strips.items[strip_idx].draw(strips_container.child(.{ .y_off = y }), memory, size, "Marcos libres", memory.next_free_idx, 255);
     }
 }

@@ -85,8 +85,17 @@ fn drawChain(self: *Self, win: vaxis.Window, chain: []const u8, style: vaxis.Sty
     }
 }
 
+fn drawLeftEdge(win: vaxis.Window, height: u16, style: vaxis.Style) void {
+    for (0..height) |row| {
+        win.writeCell(0, @intCast(row), .{
+            .char = .{ .grapheme = "█", .width = 1 },
+            .style = style,
+        });
+    }
+}
+
 pub fn draw(self: *Self, win: vaxis.Window, memory: *const Memory, size: []const u8, id: []const u8, first: ?usize, color: u8) !u16 {
-    if (win.width == 0 or win.height == 0) return 0;
+    if (win.width <= 2 or win.height == 0) return 0;
     self.label_idx = 0;
     var chain_buf: [1024]u8 = undefined;
     const chain = try formatChain(memory, &chain_buf, first);
@@ -97,18 +106,14 @@ pub fn draw(self: *Self, win: vaxis.Window, memory: *const Memory, size: []const
     self.id_label.updateStyle(style);
     try self.size_label.changeText(size);
     self.size_label.updateStyle(style);
-    const dim = stripDimensions(win, self.id_label.getWidth(), self.size_label.getWidth(), chain.len);
+    const content = win.child(.{ .x_off = 2, .width = win.width - 2 });
+    const dim = stripDimensions(content, self.id_label.getWidth(), self.size_label.getWidth(), chain.len);
 
-    const borders = win.child(.{
-        .height = @min(dim.rows + 2, win.height), // Top padding and bottom border.
-        .border = .{ .where = .bottom, .style = style },
-    });
-    const container = borders.child(.{
-        .x_off = (borders.width - dim.total) / 2,
-        .y_off = 1,
+    const container = content.child(.{
         .width = dim.total,
-        .height = dim.rows,
+        .height = @min(dim.rows, win.height),
     });
+    drawLeftEdge(win, container.height, style);
     self.id_label.draw(container.child(.{ .width = dim.id_width, .height = 1 }));
     self.size_label.draw(container.child(.{
         .x_off = if (dim.stacked) 0 else dim.id_width + dim.chain_width + 4,
@@ -117,5 +122,5 @@ pub fn draw(self: *Self, win: vaxis.Window, memory: *const Memory, size: []const
         .height = 1,
     }));
     try self.drawChain(container.child(.{ .x_off = dim.id_width, .width = dim.chain_width, .height = dim.chain_rows }), chain, style);
-    return borders.height + 1;
+    return container.height + 1;
 }
