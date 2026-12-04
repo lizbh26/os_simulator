@@ -119,7 +119,13 @@ pub fn draw(self: *Self, win: Window) !void {
     });
     self.title.draw(titleChild);
 
-    const stripsContainer = win.child(.{ .y_off = 2, .height = win.height - 2 });
+    if (win.width <= 4 or win.height <= 2) return;
+    const stripsContainer = win.child(.{
+        .x_off = 2,
+        .y_off = 2,
+        .width = win.width - 4,
+        .height = win.height - 2,
+    });
     var y_off: u16 = 0;
     for (self.offset..self.strips.len) |i| {
         const strip = &self.strips[i];
@@ -129,9 +135,9 @@ pub fn draw(self: *Self, win: Window) !void {
         const child = stripsContainer.child(.{ .y_off = y_off, .height = height });
         strip.draw(child);
 
-        y_off += height + 1;
+        y_off += height;
 
-        if (y_off > win.height) break;
+        if (y_off >= stripsContainer.height) break;
     }
 }
 

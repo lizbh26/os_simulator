@@ -140,19 +140,20 @@ fn update(self: *Self, config: StripConfig) !void {
 }
 
 pub fn getDimensions(self: *Self, win: Window) struct { id: u16, op: u16, time: u16, total: u16, rows: u16 } {
-    const timeWidth = @min(usize_to(u16, self.timeLabel.getWidth()), win.width);
-    const idWidth = @min(usize_to(u16, self.idLabel.getWidth()), win.width);
+    const width = win.width -| 2;
+    const timeWidth = @min(usize_to(u16, self.timeLabel.getWidth()), width);
+    const idWidth = @min(usize_to(u16, self.idLabel.getWidth()), width);
 
-    const remaining = if (win.width - timeWidth > idWidth) win.width - timeWidth - idWidth else 0;
-    const opWidth = @max(@min(usize_to(u16, self.opLabel.getWidth()), win.width), @min(MAX_OP_PADDED_WIDTH, remaining));
+    const remaining = if (width - timeWidth > idWidth) width - timeWidth - idWidth else 0;
+    const opWidth = @max(@min(usize_to(u16, self.opLabel.getWidth()), width), @min(MAX_OP_PADDED_WIDTH, remaining));
 
     var totalWidth = idWidth + opWidth;
     var rows: u16 = 1;
 
-    if (totalWidth > win.width) {
+    if (totalWidth > width) {
         totalWidth = @max(idWidth, opWidth, timeWidth);
         rows = 3;
-    } else if (totalWidth + timeWidth > win.width) {
+    } else if (totalWidth + timeWidth > width) {
         totalWidth = @max(totalWidth, timeWidth);
         rows = 2;
     } else {
@@ -168,20 +169,19 @@ pub fn getDimensions(self: *Self, win: Window) struct { id: u16, op: u16, time: 
     };
 }
 pub fn draw(self: *Self, win: Window) void {
+    if (win.width <= 2 or win.height == 0) return;
     const dim = self.getDimensions(win);
-
-    const borders = win.child(.{
-        .height = dim.rows + 1,
-        .border = .{
-            .where = .bottom,
+    const height = @min(dim.rows, win.height);
+    for (0..height) |row| {
+        win.writeCell(0, @intCast(row), .{
+            .char = .{ .grapheme = "█", .width = 1 },
             .style = self.style,
-        },
-    });
-
-    const container = borders.child(.{
-        .x_off = @divFloor(borders.width - dim.total, 2),
-        .width = @min(dim.total, borders.width),
-        .height = dim.rows,
+        });
+    }
+    const container = win.child(.{
+        .x_off = 2,
+        .width = dim.total,
+        .height = height,
     });
 
     const idChild = container.child(.{ .width = dim.id });
