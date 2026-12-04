@@ -42,7 +42,7 @@ pub fn deinit(self: *Self) void {
 
 pub fn scroll(self: *Self, direction: i2) void {
     if (direction == 1) {
-        if (self.offset < self.ctx.planner.process_count - 1) self.offset += 1;
+        if (self.offset < self.countProcesses() - 1) self.offset += 1;
     } else if (direction == -1) {
         if (self.offset > 0) self.offset -= 1;
     }
@@ -52,9 +52,9 @@ pub fn update(self: *Self) !void {
     const alloc = self.alloc;
     const planner = self.ctx.planner;
 
-    if (self.strips.len != planner.process_count) {
+    if (self.strips.len != self.countProcesses()) {
         alloc.free(self.strips);
-        self.strips = try alloc.alloc(ProcessStrip, planner.process_count);
+        self.strips = try alloc.alloc(ProcessStrip, self.countProcesses());
     }
 
     var strip_idx: usize = 0;
@@ -133,4 +133,14 @@ pub fn draw(self: *Self, win: Window) !void {
 
         if (y_off > win.height) break;
     }
+}
+
+fn countProcesses(self: Self) usize {
+    const planner = self.ctx.planner;
+    var count: usize = planner.new_queue.len +
+        planner.ready_queue.len +
+        planner.blocked_queue.len +
+        planner.finished_queue.len;
+    if (planner.current_process) |_| count += 1;
+    return count;
 }
