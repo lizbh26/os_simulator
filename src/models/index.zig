@@ -8,6 +8,6 @@ pub const FileStorage = @import("file_storage.zig");
 test {
     _ = Process;
     _ = Operation;
-    _ = SystemPlanner;
     _ = SystemMemory;
+    _ = SystemPlanner;
 }
