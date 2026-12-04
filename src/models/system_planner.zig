@@ -337,28 +337,32 @@ test "suspend blocked head and restore at ready tail only with sufficient memory
 }
 
 test "failed suspension and restoration preserve queues and frames" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
+    const alloc = std.testing.allocator;
     var random = std.Random.DefaultPrng.init(0);
+
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
+
     const storage = FileStorage.init(std.testing.io, tmp.dir);
-    var planner = try Self.init(arena.allocator(), random.random());
+    var planner = try Self.init(alloc, random.random());
     defer planner.deinit(storage);
+
     try planner.createProcess();
     planner.dispatchReadyProcess();
+
     try planner.blockCurrentProcess();
     const blocked = try planner.blocked_queue.peek();
+
     const free_before = planner.memory.remaining_free;
-    try tmp.dir.createDir(std.testing.io, "process-1.txt", .default_dir);
+    try tmp.dir.createDir(std.testing.io, "process-1", .default_dir);
     try std.testing.expectError(error.IsDir, planner.suspendBlockedProcess(storage));
     try std.testing.expect((try planner.blocked_queue.peek()) == blocked);
     try std.testing.expectEqual(@as(usize, 0), planner.suspended_queue.len);
     try std.testing.expectEqual(free_before, planner.memory.remaining_free);
-    try tmp.dir.deleteDir(std.testing.io, "process-1.txt");
+    try tmp.dir.deleteDir(std.testing.io, "process-1");
     try planner.suspendBlockedProcess(storage);
     const free_suspended = planner.memory.remaining_free;
-    try storage.write("process-1.txt", "invalid");
+    try storage.write("process-1", "invalid");
     try std.testing.expectError(error.InvalidProcessFile, planner.resumeSuspendedProcess(storage));
     try std.testing.expectEqual(@as(usize, 1), planner.suspended_queue.len);
     try std.testing.expectEqual(@as(usize, 0), planner.ready_queue.len);
