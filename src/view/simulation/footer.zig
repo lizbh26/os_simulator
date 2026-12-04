@@ -32,7 +32,7 @@ pub fn deinit(self: *Self) void {
 }
 
 pub fn showRunningControls(self: *Self) !void {
-    try self.stateControls.changeText("P - Pausar    E - Bloquear    W - Fallar    N - Nuevo    S - Suspender    R - Recuperar    B - Tabla BCP    Ctrl+C - Salir");
+    try self.stateControls.changeText("P - Pausar    E - Bloquear    W - Fallar    N - Nuevo    S - Suspender    R - Recuperar    B - Tabla BCP    T - Tabla de páginas    Ctrl+C - Salir");
 }
 pub fn showPausedControls(self: *Self) !void {
     try self.stateControls.changeText("Simulación pausada    C - Continuar");
