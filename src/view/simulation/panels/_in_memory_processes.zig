@@ -230,8 +230,11 @@ test "queue indices remain independent of card slots and scrolling" {
     defer arena.deinit();
     const alloc = arena.allocator();
     var random = std.Random.DefaultPrng.init(0);
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const storage = models.FileStorage.init(std.testing.io, tmp.dir);
     var planner = try models.SystemPlanner.init(alloc, random.random());
-    defer planner.deinit();
+    defer planner.deinit(storage);
     var panel = Self.init(alloc, .{ .planner = &planner });
     defer panel.deinit();
     try panel.ensureSufficientCards(20);

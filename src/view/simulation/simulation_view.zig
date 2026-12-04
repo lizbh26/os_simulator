@@ -116,3 +116,7 @@ fn drawFooter(self: *Self, win: Window) !void {
     });
     try self.footer.draw(footerContainer);
 }
+
+test {
+    _ = Panels;
+}

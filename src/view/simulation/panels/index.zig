@@ -70,3 +70,7 @@ pub fn draw(self: *Self, win: Window) !void {
     });
     try self.completedProcessesPanel.draw(completedProcessesPanelChild);
 }
+
+test {
+    _ = InMemoryProcessesPanel;
+}
