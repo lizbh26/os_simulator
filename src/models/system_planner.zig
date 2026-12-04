@@ -90,7 +90,7 @@ pub fn deinit(self: *Self, storage: FileStorage) void {
 
 pub fn bootstrap(self: *Self, ctx: BootstrappingContext) !void {
     self.this_process.id = "OS";
-    self.this_process.size = 5;
+    self.this_process.size = 25;
     try self.memory.add(&self.this_process);
 
     for (0..ctx.process_count) |_| {
