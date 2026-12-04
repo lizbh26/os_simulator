@@ -38,7 +38,7 @@ pub fn handleInput(self: *Self, key: vaxis.Key) !void {
         .simulation => {
             if (try self.handleSimulationKeys(key)) return;
         },
-        .overview => {
+        .overview, .memory => {
             if (self.ctx.planner.isComplete()) return;
 
             if (key.matches('c', .{})) {
@@ -51,13 +51,19 @@ pub fn handleInput(self: *Self, key: vaxis.Key) !void {
 pub fn handleScroll(self: *Self, direction: i2) void {
     switch (self.ctx.phase) {
         .input => {},
-        .simulation, .overview => self.simulationView.scroll(direction),
+        .simulation, .overview, .memory => self.simulationView.scroll(direction),
     }
 }
 
 fn handleSimulationKeys(self: *Self, key: vaxis.Key) !bool {
     var planner = &self.ctx.planner;
     if (planner.isComplete()) return true;
+
+    if (key.matches('t', .{}) or key.matches('T', .{ .shift = true })) {
+        self.ctx.phase = .memory;
+        planner.is_paused = true;
+        return true;
+    }
 
     if (planner.is_paused) {
         if (key.matches('c', .{})) {
@@ -89,5 +95,6 @@ pub fn draw(self: *Self, win: vaxis.Window) !void {
         .input => self.bootstrapperView.draw(win),
         .simulation => self.simulationView.draw(win, .panels),
         .overview => self.simulationView.draw(win, .overview),
+        .memory => self.simulationView.draw(win, .memory),
     };
 }

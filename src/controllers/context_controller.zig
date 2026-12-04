@@ -9,7 +9,7 @@ alloc: std.mem.Allocator,
 randomSource: std.Random.IoSource,
 
 prev_tick: ?zeit.Instant,
-phase: enum { input, simulation, overview },
+phase: enum { input, simulation, overview, memory },
 
 planner: models.SystemPlanner,
 plannerBootstrap: models.SystemPlanner.BootstrappingContext,
@@ -58,7 +58,7 @@ pub fn tick(self: *Self, now: zeit.Instant) !void {
                     self.phase = .overview;
                 }
             },
-            .overview => {},
+            .overview, .memory => {},
         }
     }
 
