@@ -11,6 +11,7 @@ id: []const u8 = "NULO",
 operation: Operation = .empty,
 
 size: u16 = 0,
+stage: ProcessStage = .new,
 estimated_time_ms: i128 = 1,
 
 service_time_ms: i128 = 0, // Tiempo de servicio
@@ -68,12 +69,13 @@ pub const BlockedProcess = struct {
     }
 };
 
-pub const ProcessStage = enum { new, ready, blocked, executing, finalized };
+pub const ProcessStage = enum { new, ready, blocked, suspended, executing, finalized };
 pub fn processStageToString(s: ProcessStage) []const u8 {
     switch (s) {
         .new => return "NUEVO",
         .ready => return "LISTO",
         .blocked => return "BLOQUEADO",
+        .suspended => return "SUSPENDIDO",
         .executing => return "EJECUTANDO",
         .finalized => return "FINALIZADO",
     }
@@ -98,7 +100,7 @@ pub fn toString(self: Self, alloc: std.mem.Allocator) ![]const u8 {
     const opStr = try self.operation.toString(alloc, true);
     defer alloc.free(opStr);
     return try alloc.print(
-        "{s}\n{s}\n{d}\n{d}\n{d}\n{d}\n{?d}\n{d}\n",
+        "{s}\n{s}\n{d}\n{d}\n{d}\n{d}\n{?d}\n{d}\n{s}\n",
         .{
             self.id,
             opStr,
@@ -108,6 +110,7 @@ pub fn toString(self: Self, alloc: std.mem.Allocator) ![]const u8 {
             self.arrival_time_ms,
             self.response_time_ms,
             self.finalization_time_ms,
+            @tagName(self.stage),
         },
     );
 }
@@ -139,11 +142,20 @@ pub fn fromString(alloc: std.mem.Allocator, str: []const u8) !Self {
             "\r",
         );
     }
+    // Older saved processes have eight fields and no stage.
+    var stage: ProcessStage = .new;
+    if (lines.next()) |stage_line| {
+        const value = std.mem.trimEnd(u8, stage_line, "\r");
+        if (value.len > 0) {
+            stage = std.meta.stringToEnum(ProcessStage, value) orelse return error.InvalidString;
+        } else if (lines.next() != null) return error.InvalidString;
+    }
     // Accept a final newline, but reject additional records or fields.
     if (lines.next()) |extra| {
         if (extra.len != 0 or lines.next() != null) return error.InvalidString;
     }
     return .{
+        .stage = stage,
         .id = try alloc.dupe(u8, fields[0]),
         .operation = try Operation.fromString(fields[1]),
         .size = try parseNumber(u16, fields[2]),
@@ -183,6 +195,7 @@ test "process file round trip preserves all fields" {
     const storage = FileStorage.init(std.testing.io, tmp.dir);
     const process: Self = .{
         .id = "TEST",
+        .stage = .suspended,
         .operation = .{
             .a = -7,
             .b = 2,

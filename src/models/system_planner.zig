@@ -91,6 +91,7 @@ pub fn deinit(self: *Self, storage: FileStorage) void {
 pub fn bootstrap(self: *Self, ctx: BootstrappingContext) !void {
     self.this_process.id = "OS";
     self.this_process.size = 25;
+    self.this_process.stage = .executing;
     try self.memory.add(&self.this_process);
 
     for (0..ctx.process_count) |_| {
@@ -173,17 +174,20 @@ fn admitNewProcess(self: *Self) !void {
     try self.ready_queue.enqueue(p);
     p.arrival_time_ms = self.total_ellapsed;
     _ = self.new_queue.dequeue() catch unreachable;
+    p.stage = .ready;
 }
 // READY -> RUNNING
 fn dispatchReadyProcess(self: *Self) void {
     if (self.current_process != null) return;
     self.current_process = self.ready_queue.dequeue() catch null;
+    if (self.current_process) |p| p.stage = .executing;
     self.current_quantum_ms = 0;
 }
 // RUNNING -> READY
 fn timeoutCurrentProcess(self: *Self) !void {
     const p = self.current_process orelse return;
     try self.ready_queue.enqueue(p);
+    p.stage = .ready;
     self.current_process = null;
 }
 // RUNNING -> BLOCKED
@@ -193,6 +197,7 @@ pub fn blockCurrentProcess(self: *Self) !void {
     const blocked = try self.alloc.create(Process.BlockedProcess);
     blocked.* = .init(p);
     try self.blocked_queue.enqueue(blocked);
+    p.stage = .blocked;
 
     self.current_process = null;
 }
@@ -200,6 +205,7 @@ pub fn blockCurrentProcess(self: *Self) !void {
 fn unblockProcess(self: *Self, bp: *Process.BlockedProcess) !void {
     try self.ready_queue.enqueue(bp.p);
     _ = self.blocked_queue.dequeue() catch unreachable;
+    bp.p.stage = .ready;
     self.alloc.destroy(bp);
 }
 
@@ -217,6 +223,8 @@ pub fn suspendBlockedProcess(self: *Self, storage: FileStorage) !void {
     };
     errdefer self.alloc.free(suspended.id);
 
+    p.stage = .suspended;
+    errdefer p.stage = .blocked;
     const filename = try p.writeToFile(storage, self.alloc);
     defer self.alloc.free(filename);
     errdefer storage.remove(filename) catch {};
@@ -257,6 +265,7 @@ pub fn resumeSuspendedProcess(self: *Self, storage: FileStorage) !void {
     try suspended.deinit(self.alloc, storage);
 
     _ = self.suspended_queue.dequeue() catch unreachable;
+    p.stage = .ready;
     self.alloc.destroy(suspended);
 }
 
@@ -265,6 +274,7 @@ fn releaseCurrentProcess(self: *Self) !void {
     const p = self.current_process orelse return;
     p.finalization_time_ms = self.total_ellapsed;
     try self.finished_queue.enqueue(p);
+    p.stage = .finalized;
     self.memory.remove(p);
     self.current_process = null;
 }
@@ -312,6 +322,7 @@ test "suspend blocked head and restore at ready tail only with sufficient memory
     const saved = try Process.readFromFile(storage, std.testing.allocator, "1");
     defer saved.deinit(std.testing.allocator);
     try std.testing.expectEqual(@as(i128, 1234), saved.service_time_ms);
+    try std.testing.expectEqual(Process.ProcessStage.suspended, saved.stage);
 
     try planner.createProcess();
     const ready_head = try planner.ready_queue.peek();
@@ -330,6 +341,7 @@ test "suspend blocked head and restore at ready tail only with sufficient memory
     try std.testing.expect((try planner.ready_queue.peek()) == ready_head);
     const resumed = try planner.ready_queue.get(1);
     try std.testing.expectEqualStrings("1", resumed.id);
+    try std.testing.expectEqual(Process.ProcessStage.ready, resumed.stage);
     try std.testing.expectEqual(first_size, resumed.size);
     try std.testing.expectEqual(@as(i128, 1234), resumed.service_time_ms);
     try std.testing.expectEqual(@as(?i128, 42), resumed.response_time_ms);
@@ -357,6 +369,7 @@ test "failed suspension and restoration preserve queues and frames" {
     try tmp.dir.createDir(std.testing.io, "process-1", .default_dir);
     try std.testing.expectError(error.IsDir, planner.suspendBlockedProcess(storage));
     try std.testing.expect((try planner.blocked_queue.peek()) == blocked);
+    try std.testing.expectEqual(Process.ProcessStage.blocked, blocked.p.stage);
     try std.testing.expectEqual(@as(usize, 0), planner.suspended_queue.len);
     try std.testing.expectEqual(free_before, planner.memory.remaining_free);
     try tmp.dir.deleteDir(std.testing.io, "process-1");
@@ -396,4 +409,38 @@ test "shutdown removes suspended and resumed files but preserves unrelated files
     const kept = try storage.read(std.testing.allocator, "keep.txt");
     defer std.testing.allocator.free(kept);
     try std.testing.expectEqualStrings("unrelated", kept);
+}
+
+test "process stage follows scheduler transitions" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var random = std.Random.DefaultPrng.init(0);
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const storage = FileStorage.init(std.testing.io, tmp.dir);
+    var planner = try Self.init(arena.allocator(), random.random());
+    defer planner.deinit(storage);
+
+    var filler = Process.empty;
+    filler.size = Memory.MEMORY_SIZE;
+    try planner.memory.add(&filler);
+    try planner.createProcess();
+    const p = try planner.new_queue.peek();
+    try std.testing.expectEqual(Process.ProcessStage.new, p.stage);
+
+    planner.memory.remove(&filler);
+    try planner.admitNewProcess();
+    try std.testing.expectEqual(Process.ProcessStage.ready, p.stage);
+    planner.dispatchReadyProcess();
+    try std.testing.expectEqual(Process.ProcessStage.executing, p.stage);
+    try planner.timeoutCurrentProcess();
+    try std.testing.expectEqual(Process.ProcessStage.ready, p.stage);
+    planner.dispatchReadyProcess();
+    try planner.blockCurrentProcess();
+    try std.testing.expectEqual(Process.ProcessStage.blocked, p.stage);
+    try planner.unblockProcess(try planner.blocked_queue.peek());
+    try std.testing.expectEqual(Process.ProcessStage.ready, p.stage);
+    planner.dispatchReadyProcess();
+    try planner.failCurrentProcess();
+    try std.testing.expectEqual(Process.ProcessStage.finalized, p.stage);
 }
