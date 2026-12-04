@@ -120,6 +120,8 @@ pub fn writeToFile(
         return error.InvalidProcessFile;
 
     const filename = try self.getFilename(alloc);
+    errdefer alloc.free(filename);
+
     const content = try self.toString(alloc);
     defer alloc.free(content);
 
